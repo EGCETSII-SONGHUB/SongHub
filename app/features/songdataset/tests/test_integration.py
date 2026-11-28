@@ -38,7 +38,10 @@ def _signup_and_login(test_client, email="songowner@example.com", password="owne
     )
     assert resp.status_code in (302, 303)
     with test_client.application.app_context():
-        return User.query.filter_by(email=email).first().id
+        user = User.query.filter_by(email=email).first()
+        user.email_verified = True
+        db.session.commit()
+        return user.id
 
 
 def test_song_upload_page_requires_authentication(test_client):
