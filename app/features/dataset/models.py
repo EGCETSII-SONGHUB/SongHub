@@ -100,7 +100,7 @@ class BaseDataset(db.Model):
         url = None
         if self.ds_meta_data.dataset_doi and self.ds_meta_data.deposition_id:
             if "development" in os.getenv("FLASK_ENV", ""):
-                _zenodo = os.getenv('ZENODO_API_URL', "").replace("fakenodo:5000", "localhost:5001")
+                _zenodo = os.getenv("ZENODO_API_URL", "").replace("fakenodo:5000", "localhost:5001")
                 url = f"{_zenodo}/{self.ds_meta_data.deposition_id}"
             elif "sandbox" in os.getenv("ZENODO_API_URL", ""):
                 url = f"https://sandbox.zenodo.org/records/{self.ds_meta_data.deposition_id}"
