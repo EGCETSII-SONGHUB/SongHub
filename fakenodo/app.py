@@ -3,7 +3,6 @@ from fakenodo.repository import init_db
 from fakenodo.service import DepositionService
 from flask import request
 
-
 app = Flask(__name__)
 
 init_db()
@@ -11,13 +10,7 @@ init_db()
 
 @app.get("/health")
 def health():
-    return (
-        {
-            "status": "ok",
-            "service": "fakenodo"
-        },
-        200
-    )
+    return ({"status": "ok", "service": "fakenodo"}, 200)
 
 
 @app.post("/api/deposit/depositions")
@@ -34,17 +27,12 @@ def upload_files(id):
     if file is None:
         return {"error": "file is required"}, 400
 
-    deposition = DepositionService.upload_file(
-        id,
-        file.filename
-    )
+    deposition = DepositionService.upload_file(id, file.filename)
 
     if not deposition:
         return {"error": "Not found"}, 404
 
-    return {
-        "filename": file.filename
-    }, 201
+    return {"filename": file.filename}, 201
 
 
 @app.post("/api/deposit/depositions/<int:id>/actions/publish")

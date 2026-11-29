@@ -15,9 +15,7 @@ class DepositionService:
     def create_new_deposition(metadata, *args, **kwargs):
         deposition_id = Deposition.create_deposition(metadata)
 
-        return {
-            "id": deposition_id
-        }
+        return {"id": deposition_id}
 
     @staticmethod
     def upload_file(id: int, file: str, *args, **kwargs) -> dict | None:
