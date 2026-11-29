@@ -15,10 +15,6 @@ jobs:
   test-fakenodo:
     runs-on: ubuntu-24.04
 
-    defaults:
-      run:
-        working-directory: fakenodo
-
     steps:
       - uses: actions/checkout@v4
 
@@ -28,20 +24,20 @@ jobs:
           python-version: "3.13"
 
       - name: Install dependencies
+        working-directory: fakenodo
         run: |
           pip install -r requirements.txt
           pip install pytest black
 
       - name: Format
+        working-directory: fakenodo
         run: black --check .
 
       - name: Test
-        run: |
-          cd fakenodo
-          python -m pytest tests -v
+        working-directory: fakenodo
+        run: python -m pytest tests -v
 
       - name: Build
-        working-directory: .
         run: |
           docker build \
             -f docker/images/Dockerfile.fakenodo \
