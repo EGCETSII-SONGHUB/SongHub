@@ -50,11 +50,13 @@ class Deposition:
     def find_depositon_by_id(id: int, *args, **kwargs) -> dict | None:
         conn = get_connection()
 
-        row = conn.execute("""
+        row = conn.execute(
+            """
                 SELECT *
                 FROM depositions
                 WHERE id = ?
-            """, (id,)
+            """,
+            (id,),
         ).fetchone()
 
         conn.close()
@@ -78,14 +80,7 @@ class Deposition:
             )
             VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (
-                None,
-                None,
-                1,
-                0,
-                json.dumps(metadata),
-                json.dumps([])
-            )
+            (None, None, 1, 0, json.dumps(metadata), json.dumps([])),
         )
 
         conn.commit()
@@ -101,7 +96,7 @@ class Deposition:
 
         depostion: dict[Any] | None = Deposition.find_depositon_by_id(id)
 
-        if (depostion is None):
+        if depostion is None:
             return None
 
         files: list[str] = depostion["files"]
@@ -110,11 +105,13 @@ class Deposition:
 
         conn = get_connection()
 
-        conn.execute("""
+        conn.execute(
+            """
                 UPDATE depositions
                 SET files = ?
                 WHERE id = ?
-            """, (json.dumps(files), id)
+            """,
+            (json.dumps(files), id),
         )
 
         conn.commit()
@@ -131,7 +128,7 @@ class Deposition:
             DELETE FROM depositions
             WHERE id = ?
             """,
-            (id,)
+            (id,),
         )
 
         conn.commit()
@@ -144,12 +141,7 @@ class Deposition:
         return f"10.9999/fakenodo.{id}"
 
     @staticmethod
-    def generate_doi(
-        concept_doi: str,
-        version: int,
-        *args,
-        **kwargs
-    ):
+    def generate_doi(concept_doi: str, version: int, *args, **kwargs):
         return f"{concept_doi}.{version}"
 
     @staticmethod
@@ -160,12 +152,9 @@ class Deposition:
         if deposition is None:
             return None
 
-        concept_doi = (
-            deposition["concept_doi"]
-            or Deposition.generate_concept_doi(id)
-        )
+        concept_doi = deposition["concept_doi"] or Deposition.generate_concept_doi(id)
 
-        doi = Deposition.generate_doi(concept_doi, version=deposition['version'])
+        doi = Deposition.generate_doi(concept_doi, version=deposition["version"])
 
         conn = get_connection()
 
@@ -178,11 +167,7 @@ class Deposition:
                 published = 1
             WHERE id = ?
             """,
-            (
-                concept_doi,
-                doi,
-                id
-            )
+            (concept_doi, doi, id),
         )
 
         conn.commit()
@@ -218,13 +203,9 @@ class Deposition:
                 None,
                 deposition["version"] + 1,
                 0,
-                json.dumps(
-                    deposition["metadata"]
-                ),
-                json.dumps(
-                    deposition["files"]
-                )
-            )
+                json.dumps(deposition["metadata"]),
+                json.dumps(deposition["files"]),
+            ),
         )
 
         conn.commit()

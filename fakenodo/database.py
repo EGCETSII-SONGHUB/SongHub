@@ -3,10 +3,7 @@ import sqlite3
 
 
 def get_db_path():
-    return os.getenv(
-        "FAKENODO_DB_PATH",
-        "/data/fakenodo.db"
-    )
+    return os.getenv("FAKENODO_DB_PATH", "/data/fakenodo.db")
 
 
 def get_connection():
