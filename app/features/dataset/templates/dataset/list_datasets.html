@@ -137,6 +137,11 @@
                                             <a href="{{ url_for('dataset.download_dataset', dataset_id=local_dataset.id) }}" class="btn btn-outline-secondary btn-sm" title="Download draft">
                                                 <i data-feather="download"></i>
                                             </a>
+                                            <form method="POST" action="{{ url_for('dataset.synchronize_unsynchronized_dataset', dataset_id=local_dataset.id) }}" class="d-inline">
+                                                <button type="submit" class="btn btn-outline-success btn-sm" title="Synchronize with Zenodo/Fakenodo">
+                                                    <i data-feather="refresh-cw"></i>
+                                                </button>
+                                            </form>
                                             {% if local_dataset.dataset_type == "song" %}
                                                 <a href="{{ url_for('songdataset.edit_dataset_page', dataset_id=local_dataset.id) }}" class="btn btn-outline-primary btn-sm" title="Edit song dataset">
                                                     <i data-feather="edit"></i>

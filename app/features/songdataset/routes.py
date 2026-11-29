@@ -113,6 +113,7 @@ def create_dataset():
         try:
             zenodo_result = ZenodoService().synchronize_dataset(dataset)
         except Exception:
+            db.session.rollback()
             zenodo_result = {"status": "pending"}
 
         if _wants_html():
@@ -196,11 +197,13 @@ def edit_dataset(dataset_id):
     dataset = song_dataset_service.get_for_owner(dataset_id, current_user.id)
     if dataset is None:
         abort(404)
+    file_replaced = False
     try:
         song_dataset_service.update_metadata(dataset, request.form)
         uploaded = request.files.get("file")
         if uploaded and uploaded.filename:
             song_dataset_service.replace_file(dataset, uploaded)
+            file_replaced = True
     except (ValueError, SongCSVValidationError) as exc:
         if _wants_html():
             return (
@@ -214,11 +217,32 @@ def edit_dataset(dataset_id):
             )
         return jsonify({"message": str(exc)}), 400
 
+    from app.features.zenodo.services import ZenodoService
+
+    zenodo = ZenodoService()
+    try:
+        if not dataset.ds_meta_data.dataset_doi:
+            sync_result = zenodo.synchronize_dataset(dataset)
+        elif file_replaced and dataset.ds_meta_data.deposition_id:
+            sync_result = zenodo.create_new_version(dataset)
+        elif dataset.ds_meta_data.deposition_id:
+            sync_result = zenodo.update_deposition_metadata(dataset)
+        else:
+            sync_result = {"status": "skipped"}
+    except Exception:
+        db.session.rollback()
+        sync_result = {"status": "pending"}
+
     if _wants_html():
+        if sync_result.get("status") == "pending":
+            flash(
+                "Changes saved locally, but Zenodo/Fakenodo synchronization is currently pending.",
+                "warning",
+            )
         if dataset.ds_meta_data.dataset_doi:
             return redirect(url_for("dataset.subdomain_index", doi=dataset.ds_meta_data.dataset_doi))
         return redirect(url_for("dataset.get_unsynchronized_dataset", dataset_id=dataset.id))
-    return jsonify({"message": "Song dataset updated", "dataset_id": dataset.id})
+    return jsonify({"message": "Song dataset updated", "dataset_id": dataset.id, "synchronization": sync_result})
 
 
 @songdataset_bp.route("/songdataset/file/<int:file_id>/download", methods=["GET"])
