@@ -102,37 +102,32 @@ class DataSetService(BaseService):
             logger.exception("Exception while creating dataset locally: %s", exc)
             return {"status": "error", "code": 400, "message": str(exc)}
 
-        # ── Push to Zenodo (best-effort: failure here is "partial") ─────
-        # Imported inside the method to avoid a circular import at module load.
-        from app.features.zenodo.services import ZenodoService
-
-        zenodo = ZenodoService()
-        zenodo_data = {}
-        try:
-            zenodo_data = zenodo.create_new_deposition(dataset) or {}
-        except Exception as exc:
-            logger.exception("Exception while creating deposition in Zenodo: %s", exc)
-
-        if zenodo_data.get("conceptrecid"):
-            deposition_id = zenodo_data.get("id")
-            self.update_dsmetadata(dataset.ds_meta_data_id, deposition_id=deposition_id)
-            try:
-                for feature_model in dataset.feature_models:
-                    zenodo.upload_file(dataset, deposition_id, feature_model)
-                zenodo.publish_deposition(deposition_id)
-                deposition_doi = zenodo.get_doi(deposition_id)
-                self.update_dsmetadata(dataset.ds_meta_data_id, dataset_doi=deposition_doi)
-            except Exception as exc:
-                msg = f"could not upload feature models to Zenodo and update DOI: {exc}"
-                # The local dataset already exists; surface a 200 with a warning.
-                return {"status": "partial", "code": 200, "message": msg}
-
         # ── Clean up the user's temp folder ─────────────────────────────
         temp_path = current_user.temp_folder()
         if os.path.isdir(temp_path):
             shutil.rmtree(temp_path)
 
-        return {"status": "ok", "code": 200, "message": "Everything works!"}
+        # ── Push to Zenodo/Fakenodo (best-effort: failure here is "partial") ──
+        # Imported inside the method to avoid a circular import at module load.
+        from app import db
+        from app.features.zenodo.services import ZenodoService
+
+        zenodo = ZenodoService()
+        try:
+            sync_result = zenodo.synchronize_dataset(dataset)
+        except Exception as exc:
+            db.session.rollback()
+            logger.warning("Could not synchronize UVL dataset with Zenodo/Fakenodo: %s", exc)
+            msg = f"Dataset saved locally; Zenodo/Fakenodo synchronization is pending: {exc}"
+            return {"status": "partial", "code": 200, "message": msg, "dataset_id": dataset.id}
+
+        return {
+            "status": "ok",
+            "code": 200,
+            "message": "Everything works!",
+            "dataset_id": dataset.id,
+            "synchronization": sync_result,
+        }
 
     def build_download_archive(self, dataset: DataSet) -> tuple[str, str]:
         """Zip the dataset's uploaded files and return ``(zip_path, filename)``.

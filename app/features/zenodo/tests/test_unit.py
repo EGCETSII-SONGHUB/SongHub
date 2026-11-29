@@ -64,3 +64,14 @@ def test_missing_access_token_leaves_the_param_empty(monkeypatch):
     service = _service(monkeypatch, FLASK_ENV="development")
     assert service.ZENODO_ACCESS_TOKEN is None
     assert service.params == {"access_token": None}
+
+
+def test_blank_access_token_normalizes_to_none(monkeypatch):
+    service = _service(monkeypatch, FLASK_ENV="development", ZENODO_ACCESS_TOKEN="")
+    assert service.ZENODO_ACCESS_TOKEN is None
+    assert service.params == {"access_token": None}
+
+
+def test_explicit_api_url_strips_trailing_slashes(monkeypatch):
+    service = _service(monkeypatch, ZENODO_API_URL="http://localhost:5000/fakenodo/api/deposit/depositions///")
+    assert service.ZENODO_API_URL == "http://localhost:5000/fakenodo/api/deposit/depositions"

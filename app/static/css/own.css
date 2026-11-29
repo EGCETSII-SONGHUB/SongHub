@@ -152,20 +152,22 @@ nav.navbar.navbar-bg {
     height: 15px;
     color: var(--sh-muted);
     pointer-events: none;
+    z-index: 2;
 }
 
-.rounded-search {
+.form-control.rounded-search {
     border: 1px solid var(--sh-border);
     border-radius: 999px;
     background-color: var(--sh-surface-subtle);
     color: var(--sh-text);
     font-size: 0.875rem;
-    padding: 0.5rem 1rem 0.5rem 2.35rem;
-    min-width: 280px;
+    padding: 0.5rem 1rem 0.5rem 2.5rem;
+    min-width: 320px;
+    max-width: 100%;
     transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
-.rounded-search:focus {
+.form-control.rounded-search:focus {
     background-color: var(--sh-surface);
     border-color: var(--sh-primary);
     box-shadow: 0 0 0 3px var(--sh-primary-soft);

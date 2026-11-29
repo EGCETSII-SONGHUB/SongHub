@@ -6,6 +6,7 @@ file endpoints) as well as the ``/api/v1/datasets`` REST resource.
 
 import io
 from datetime import datetime, timezone
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -277,3 +278,62 @@ def test_api_returns_a_single_dataset_or_404(test_client):
     missing = test_client.get(f"/api/v1/datasets/{dataset_id + 999}")
     assert missing.status_code == 404
     assert missing.get_json()["message"] == "DataSet not found"
+
+
+def test_doi_page_renders_configured_fakenodo_record_url(test_client, monkeypatch):
+    monkeypatch.setenv("ZENODO_API_URL", "http://localhost:5000/fakenodo/api/deposit/depositions")
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        _make_dataset(user_id, title="Fakenodo dataset", doi="10.5281/fakenodo.7")
+
+    response = test_client.get("/doi/10.5281/fakenodo.7/")
+    body = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "http://localhost:5000/fakenodo/api/deposit/depositions/7" in body
+
+
+def test_manual_synchronize_endpoint_publishes_unsynchronized_uvl_dataset(test_client, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo.test/api/deposit/depositions")
+    monkeypatch.delenv("ZENODO_ACCESS_TOKEN", raising=False)
+
+    user_id = _signup(test_client, "sync-owner@example.com")
+    with test_client.application.app_context():
+        dataset = _make_dataset(user_id, title="Pending UVL")
+        _attach_file(dataset, name="model.uvl", size=15)
+        file_dir = tmp_path / "uploads" / f"user_{user_id}" / f"dataset_{dataset.id}"
+        file_dir.mkdir(parents=True)
+        (file_dir / "model.uvl").write_text("features\n\tRoot\n")
+        dataset_id = dataset.id
+
+    def _resp(status_code, payload=None):
+        resp = MagicMock()
+        resp.status_code = status_code
+        resp.json.return_value = payload or {}
+        return resp
+
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.post.side_effect = [
+            _resp(201, {"id": 91}),
+            _resp(201, {"id": 1}),
+            _resp(202, {"state": "done"}),
+        ]
+        requests_mock.get.return_value = _resp(200, {"id": 91, "doi": "10.5281/fakenodo.91"})
+        response = test_client.post(
+            f"/dataset/{dataset_id}/synchronize",
+            headers={"Accept": "application/json"},
+        )
+
+    assert response.status_code == 200
+    assert response.get_json()["doi"] == "10.5281/fakenodo.91"
+
+    # Once synchronized, the unsynchronized endpoint and re-sync endpoint return 404.
+    resync = test_client.post(f"/dataset/{dataset_id}/synchronize", headers={"Accept": "application/json"})
+    assert resync.status_code == 404
+
+    test_client.get("/logout")
+    _signup(test_client, "other-sync@example.com")
+    stranger_resync = test_client.post(f"/dataset/{dataset_id}/synchronize", headers={"Accept": "application/json"})
+    assert stranger_resync.status_code == 404
