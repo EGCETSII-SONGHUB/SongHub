@@ -97,11 +97,16 @@ class BaseDataset(db.Model):
         return self.ds_meta_data.publication_type.name.replace("_", " ").title()
 
     def get_zenodo_url(self):
+        url = None
         if self.ds_meta_data.dataset_doi and self.ds_meta_data.deposition_id:
-            if "sandbox" in os.getenv("ZENODO_API_URL", ""):
-                return f"https://sandbox.zenodo.org/records/{self.ds_meta_data.deposition_id}"
-            return f"https://zenodo.org/record/{self.ds_meta_data.deposition_id}"
-        return None
+            if "development" in os.getenv("FLASK_ENV", ""):
+                _zenodo = os.getenv("ZENODO_API_URL", "").replace("fakenodo:5000", "localhost:5001")
+                url = f"{_zenodo}/{self.ds_meta_data.deposition_id}"
+            elif "sandbox" in os.getenv("ZENODO_API_URL", ""):
+                url = f"https://sandbox.zenodo.org/records/{self.ds_meta_data.deposition_id}"
+            else:
+                url = f"https://zenodo.org/record/{self.ds_meta_data.deposition_id}"
+        return url
 
     def get_files_count(self):
         return len(self.files())

@@ -1,0 +1,80 @@
+from flask import Flask
+from fakenodo.repository import init_db
+from fakenodo.service import DepositionService
+from flask import request
+
+app = Flask(__name__)
+
+init_db()
+
+
+@app.get("/health")
+def health():
+    return ({"status": "ok", "service": "fakenodo"}, 200)
+
+
+@app.post("/api/deposit/depositions")
+def create_deposit():
+    metadata = request.json.get("metadata", {})
+
+    return DepositionService.create_new_deposition(metadata), 201
+
+
+@app.post("/api/deposit/depositions/<int:id>/files")
+def upload_files(id):
+    file = request.files.get("file")
+
+    if file is None:
+        return {"error": "file is required"}, 400
+
+    deposition = DepositionService.upload_file(id, file.filename)
+
+    if not deposition:
+        return {"error": "Not found"}, 404
+
+    return {"filename": file.filename}, 201
+
+
+@app.post("/api/deposit/depositions/<int:id>/actions/publish")
+def publish(id):
+    deposition = DepositionService.publish_deposition(id)
+
+    if not deposition:
+        return {"error": "Not found"}, 404
+
+    return deposition, 202
+
+
+@app.post("/api/deposit/depositions/<int:id>/actions/newversion")
+def new_version(id):
+    deposition = DepositionService.create_new_version(id)
+
+    if not deposition:
+        return {"error": "Not found"}, 404
+
+    return deposition, 202
+
+
+@app.get("/api/deposit/depositions/<int:id>")
+def get_deposition(id):
+    deposition = DepositionService.get_deposition_by_id(id)
+    if not deposition:
+        return {"error": "Not found"}, 404
+
+    return deposition, 200
+
+
+@app.get("/api/deposit/depositions")
+def get_depositions():
+    return DepositionService.get_all_depositions(), 200
+
+
+@app.delete("/api/deposit/depositions/<int:id>")
+def delete_deposition(id):
+
+    deleted = DepositionService.delete_deposition(id)
+
+    if not deleted:
+        return {"error": "Not found"}, 404
+
+    return "", 204
