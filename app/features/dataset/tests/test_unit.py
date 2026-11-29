@@ -74,9 +74,19 @@ def test_get_zenodo_url_is_none_without_a_deposition_id():
 
 def test_get_zenodo_url_points_at_the_deposition_record(monkeypatch):
     dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=42, dataset_doi="10.1234/dataset1"))
+    monkeypatch.setenv("FLASK_ENV", "development")
     monkeypatch.setenv("ZENODO_API_URL", "http://localhost:5001/api/deposit/depositions")
 
     assert DataSet.get_zenodo_url(dataset) == "http://localhost:5001/api/deposit/depositions/42"
+
+
+def test_get_zenodo_url_points_at_the_sandbox_record(monkeypatch):
+
+    monkeypatch.setenv("ZENODO_API_URL", "https://sandbox.zenodo.org/records")
+
+    dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=42, dataset_doi="10.1234/dataset1"))
+
+    assert DataSet.get_zenodo_url(dataset) == "https://sandbox.zenodo.org/records/42"
 
 
 def test_files_and_sizes_are_aggregated_across_feature_models():
