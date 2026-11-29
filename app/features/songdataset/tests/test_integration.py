@@ -1,7 +1,7 @@
 import io
 import shutil
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
 import pytest
@@ -315,3 +315,221 @@ def test_html_upload_when_zenodo_fails_flashes_unsynchronized_notice_and_hides_f
     assert "Unsynchronized datasets" in html
     assert "appear publicly in Explore once synchronized" in html
     assert test_client.post("/explore", json={"query": ""}).get_json() == []
+
+
+def test_song_dataset_fakenodo_sync_metadata_keeps_doi_and_file_replacement_mints_new_doi(
+    test_client, test_app, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo.local/api/deposit/depositions")
+    monkeypatch.delenv("ZENODO_ACCESS_TOKEN", raising=False)
+    _signup_and_login(test_client, "fakenodo-song@example.com")
+
+    def _resp(status_code, payload=None):
+        resp = MagicMock()
+        resp.status_code = status_code
+        resp.json.return_value = payload or {}
+        return resp
+
+    # 1. Upload against Fakenodo without token
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.post.side_effect = [
+            _resp(201, {"id": 300}),
+            _resp(201, {"id": 1}),
+            _resp(202, {"state": "done"}),
+        ]
+        requests_mock.get.return_value = _resp(200, {"id": 300, "doi": "10.5281/fakenodo.300"})
+        created = test_client.post(
+            "/songdataset/upload",
+            data={
+                "title": "Fakenodo Songs",
+                "description": "Initial description",
+                "publication_type": "none",
+                "tags": "pop",
+                "file": (io.BytesIO(_csv_bytes(ROCK_ROW)), "songs_v1.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+
+    assert created.status_code == 201
+    payload = created.get_json()
+    dataset_id = payload["dataset_id"]
+    assert payload["synchronization"]["doi"] == "10.5281/fakenodo.300"
+
+    detail = test_client.get("/doi/10.5281/fakenodo.300/")
+    assert detail.status_code == 200
+    assert "http://fakenodo.local/api/deposit/depositions/300" in detail.get_data(as_text=True)
+
+    # 2. Metadata-only edit keeps the exact same DOI
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.put.return_value = _resp(200, {"id": 300, "doi": "10.5281/fakenodo.300"})
+        meta_edit = test_client.post(
+            f"/songdataset/{dataset_id}/edit",
+            data={
+                "title": "Fakenodo Songs Renamed",
+                "description": "Updated metadata only",
+                "publication_type": "none",
+                "tags": "pop, rock",
+            },
+        )
+
+    assert meta_edit.status_code == 200
+    assert meta_edit.get_json()["synchronization"]["doi"] == "10.5281/fakenodo.300"
+
+    # 3. Replacing the CSV creates a new version, mints a new DOI and redirects the old DOI
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.post.side_effect = [
+            _resp(
+                201,
+                {
+                    "id": 300,
+                    "links": {"latest_draft": "http://fakenodo.local/api/deposit/depositions/301"},
+                },
+            ),
+            _resp(201, {"id": 2}),
+            _resp(202, {"state": "done"}),
+        ]
+        requests_mock.put.return_value = _resp(200, {"id": 301})
+        requests_mock.get.return_value = _resp(200, {"id": 301, "doi": "10.5281/fakenodo.301"})
+        file_edit = test_client.post(
+            f"/songdataset/{dataset_id}/edit",
+            data={
+                "title": "Fakenodo Songs v2",
+                "description": "Updated CSV",
+                "publication_type": "none",
+                "file": (io.BytesIO(_csv_bytes(ROCK_ROW, POP_ROW)), "songs_v2.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+
+    assert file_edit.status_code == 200
+    assert file_edit.get_json()["synchronization"]["doi"] == "10.5281/fakenodo.301"
+
+    redirect_old = test_client.get("/doi/10.5281/fakenodo.300/", follow_redirects=False)
+    assert redirect_old.status_code == 302
+    assert redirect_old.headers["Location"].endswith("/doi/10.5281/fakenodo.301/")
+    assert len(test_client.post("/explore", json={"query": "Coldplay"}).get_json()) == 1
+
+
+def test_unsynchronized_song_dataset_can_be_synchronized_via_endpoint(test_client, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo.local/api/deposit/depositions")
+    _signup_and_login(test_client, "song-resync@example.com")
+
+    with patch("app.features.zenodo.services.ZenodoService.synchronize_dataset", side_effect=RuntimeError("down")):
+        created = test_client.post(
+            "/songdataset/upload",
+            data={
+                "title": "Offline Song",
+                "description": "Saved offline first",
+                "publication_type": "none",
+                "file": (io.BytesIO(_csv_bytes(ROCK_ROW)), "offline.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+
+    assert created.status_code == 201
+    dataset_id = created.get_json()["dataset_id"]
+    assert test_client.post("/explore", json={"query": "Offline Song"}).get_json() == []
+
+    def _resp(status_code, payload=None):
+        resp = MagicMock()
+        resp.status_code = status_code
+        resp.json.return_value = payload or {}
+        return resp
+
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.post.side_effect = [
+            _resp(201, {"id": 410}),
+            _resp(201, {"id": 1}),
+            _resp(202, {"state": "done"}),
+        ]
+        requests_mock.get.return_value = _resp(200, {"id": 410, "doi": "10.5281/fakenodo.410"})
+        synced = test_client.post(
+            f"/dataset/{dataset_id}/synchronize",
+            headers={"Accept": "application/json"},
+        )
+
+    assert synced.status_code == 200
+    assert synced.get_json()["doi"] == "10.5281/fakenodo.410"
+    assert len(test_client.post("/explore", json={"query": "Offline Song"}).get_json()) == 1
+
+
+def test_song_dataset_works_against_teammate_fakenodo_202_and_405_contract(test_client, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo:5000/api/deposit/depositions")
+    monkeypatch.delenv("ZENODO_ACCESS_TOKEN", raising=False)
+    _signup_and_login(test_client, "fakenodo-contract@example.com")
+
+    def _resp(status_code, payload=None):
+        resp = MagicMock()
+        resp.status_code = status_code
+        resp.json.return_value = payload or {}
+        return resp
+
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.post.side_effect = [
+            _resp(201, {"id": 1}),
+            _resp(201, {"filename": "songs_v1.csv"}),
+            _resp(202, {"id": 1, "concept_doi": "10.9999/fakenodo.1", "doi": "10.9999/fakenodo.1.1"}),
+        ]
+        requests_mock.get.return_value = _resp(200, {"id": 1, "doi": "10.9999/fakenodo.1.1"})
+        created = test_client.post(
+            "/songdataset/upload",
+            data={
+                "title": "Fakenodo Contract",
+                "description": "Docker fakenodo contract test",
+                "publication_type": "none",
+                "file": (io.BytesIO(_csv_bytes(ROCK_ROW)), "songs_v1.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+
+    assert created.status_code == 201
+    dataset_id = created.get_json()["dataset_id"]
+
+    detail = test_client.get("/doi/10.9999/fakenodo.1.1/")
+    assert detail.status_code == 200
+    assert "http://localhost:5001/api/deposit/depositions/1" in detail.get_data(as_text=True)
+
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.put.return_value = _resp(405)
+        meta_edit = test_client.post(
+            f"/songdataset/{dataset_id}/edit",
+            data={"title": "Fakenodo Contract Edited", "description": "Only metadata", "publication_type": "none"},
+        )
+
+    assert meta_edit.status_code == 200
+    assert meta_edit.get_json()["synchronization"] == {
+        "status": "synchronized",
+        "deposition_id": 1,
+        "doi": "10.9999/fakenodo.1.1",
+    }
+
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.post.side_effect = [
+            _resp(202, {"id": 2, "concept_doi": "10.9999/fakenodo.1", "version": 2, "doi": None}),
+            _resp(201, {"filename": "songs_v2.csv"}),
+            _resp(202, {"id": 2, "concept_doi": "10.9999/fakenodo.1", "doi": "10.9999/fakenodo.1.2"}),
+        ]
+        requests_mock.put.return_value = _resp(405)
+        requests_mock.get.return_value = _resp(200, {"id": 2, "doi": "10.9999/fakenodo.1.2"})
+        file_edit = test_client.post(
+            f"/songdataset/{dataset_id}/edit",
+            data={
+                "title": "Fakenodo Contract v2",
+                "description": "Replaced file",
+                "publication_type": "none",
+                "file": (io.BytesIO(_csv_bytes(ROCK_ROW, POP_ROW)), "songs_v2.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+
+    assert file_edit.status_code == 200
+    assert file_edit.get_json()["synchronization"]["doi"] == "10.9999/fakenodo.1.2"
+    redirect_old = test_client.get("/doi/10.9999/fakenodo.1.1/", follow_redirects=False)
+    assert redirect_old.status_code == 302
+    assert redirect_old.headers["Location"].endswith("/doi/10.9999/fakenodo.1.2/")

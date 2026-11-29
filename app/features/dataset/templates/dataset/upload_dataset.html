@@ -271,6 +271,20 @@
 
                                         let dropzone = this;
 
+                                        const songFilenameInput = document.getElementById("song_filename");
+                                        if (songFilenameInput && songFilenameInput.value) {
+                                            songFilenameInput.value = "";
+                                            const songSelected = document.getElementById("song-selected-file");
+                                            const songRemoveBtn = document.getElementById("song-remove-csv");
+                                            if (songSelected) {
+                                                songSelected.style.display = "none";
+                                                songSelected.textContent = "";
+                                            }
+                                            if (songRemoveBtn) {
+                                                songRemoveBtn.style.display = "none";
+                                            }
+                                        }
+
                                         show_upload_dataset();
 
                                         console.log("File uploaded: ", response);
@@ -442,7 +456,10 @@
                         <div id="song-dropzone-text">Drop a Spotify/YouTube CSV here</div>
                     </form>
                     <span class="text-danger mt-2 d-block" id="song-alerts" style="display: none"></span>
-                    <div class="text-success fw-medium mt-2" id="song-selected-file" style="display: none"></div>
+                    <div class="d-flex justify-content-between align-items-center mt-2">
+                        <div class="text-success fw-medium" id="song-selected-file" style="display: none"></div>
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="song-remove-csv" style="display: none">Remove CSV</button>
+                    </div>
                     <script>
                         Dropzone.options.songDropzone = {
                             url: "/dataset/file/upload",
@@ -451,23 +468,51 @@
                             maxFilesize: 50,
                             acceptedFiles: ".csv,text/csv",
                             init: function () {
+                                const dz = this;
+                                const songAlerts = document.getElementById("song-alerts");
+                                const songSelected = document.getElementById("song-selected-file");
+                                const songRemoveBtn = document.getElementById("song-remove-csv");
+                                const songFilenameInput = document.getElementById("song_filename");
+
                                 this.on("success", function (file, response) {
-                                    const songAlerts = document.getElementById("song-alerts");
-                                    const songSelected = document.getElementById("song-selected-file");
                                     songAlerts.style.display = "none";
                                     songAlerts.textContent = "";
-                                    document.getElementById("song_filename").value = response.filename;
+                                    songFilenameInput.value = response.filename;
                                     songSelected.textContent = "Validated CSV ready: " + response.filename;
                                     songSelected.style.display = "block";
+                                    if (songRemoveBtn) {
+                                        songRemoveBtn.style.display = "inline-block";
+                                    }
                                     show_upload_dataset();
                                 });
                                 this.on("error", function (file, message) {
-                                    const alert = document.getElementById("song-alerts");
-                                    alert.textContent = typeof message === "string"
+                                    songAlerts.textContent = typeof message === "string"
                                         ? message
                                         : (message && message.message) || "Invalid song CSV";
-                                    alert.style.display = "block";
+                                    songAlerts.style.display = "block";
                                 });
+
+                                if (songRemoveBtn) {
+                                    songRemoveBtn.addEventListener("click", function () {
+                                        const currentFile = songFilenameInput.value;
+                                        dz.removeAllFiles(true);
+                                        songFilenameInput.value = "";
+                                        songSelected.style.display = "none";
+                                        songSelected.textContent = "";
+                                        songRemoveBtn.style.display = "none";
+                                        if (currentFile) {
+                                            fetch("/dataset/file/delete", {
+                                                method: "POST",
+                                                headers: {"Content-Type": "application/json"},
+                                                body: JSON.stringify({file: currentFile}),
+                                            });
+                                        }
+                                        const uvlList = document.getElementById("file-list");
+                                        if (!uvlList || uvlList.children.length === 0) {
+                                            document.getElementById("upload_dataset").style.display = "none";
+                                        }
+                                    });
+                                }
                             }
                         };
                     </script>
