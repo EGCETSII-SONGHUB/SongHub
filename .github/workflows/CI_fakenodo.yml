@@ -36,7 +36,9 @@ jobs:
         run: black --check .
 
       - name: Test
-        run: pytest -v
+        run: |
+          cd fakenodo
+          python -m pytest tests -v
 
       - name: Build
         working-directory: .
