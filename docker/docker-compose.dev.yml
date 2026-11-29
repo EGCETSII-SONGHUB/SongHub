@@ -93,9 +93,27 @@ services:
       - selenium-hub
     networks:
       - uvlhub_network
+  fakenodo:
+    container_name: fakenodo_container
+
+    build:
+      context: ../
+      dockerfile: docker/images/Dockerfile.fakenodo
+
+    ports:
+      - "5001:5000"
+
+    volumes:
+      - ../fakenodo:/app/fakenodo
+      - fakenodo_data:/data
+
+    networks:
+      - uvlhub_network
 
 volumes:
   db_data:
+  fakenodo_data:
+
 
 networks:
   uvlhub_network:
