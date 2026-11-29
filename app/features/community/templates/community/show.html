@@ -1,0 +1,182 @@
+{% extends "base_template.html" %}
+
+{% block title %}{{ community.name }}{% endblock %}
+
+{% block content %}
+
+    <div class="mb-3 d-flex justify-content-between align-items-center">
+        <a href="{{ url_for('community.index') }}" class="btn btn-outline-secondary btn-sm">
+            <i data-feather="arrow-left" class="center-button-icon"></i>
+            Back to communities
+        </a>
+                <div class="d-flex gap-2">
+            {% if current_user.is_authenticated %}
+                <a href="{{ url_for('community.my_requests') }}" class="btn btn-outline-secondary btn-sm">
+                    <i data-feather="list" class="center-button-icon"></i>
+                    My requests
+                </a>
+            {% endif %}
+            {% if is_curator %}
+                <a href="{{ url_for('community.pending_requests', community_id=community.id) }}" class="btn btn-outline-primary btn-sm">
+                    <i data-feather="inbox" class="center-button-icon"></i>
+                    Pending requests
+                </a>
+                <a href="{{ url_for('community.edit_community', community_id=community.id) }}" class="btn btn-primary btn-sm">
+                    <i data-feather="edit" class="center-button-icon"></i>
+                    Edit community
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else category }}" role="alert">
+                    <div class="alert-message">
+                        <p class="mb-0">{{ message }}</p>
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="row">
+        <div class="col-xl-8 col-lg-12">
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-3">
+                        <img src="{{ community.get_logo_url() or url_for('static', filename='img/icons/icon-250x250.png') }}"
+                             alt="{{ community.name }} logo"
+                             class="rounded-3 border me-3"
+                             style="width: 72px; height: 72px; object-fit: contain; background: #f8fafc; padding: 6px;">
+                        <div>
+                            <h1 class="h2 mb-1"><b>{{ community.name }}</b></h1>
+                            {% if community.created_at %}
+                                <p class="text-secondary small mb-0">
+                                    Created {{ community.created_at.strftime('%B %d, %Y at %I:%M %p') }}
+                                </p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <p class="card-text text-muted mb-0">{{ community.description }}</p>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h4 mb-0">Datasets ({{ datasets|length }})</h2>
+            </div>
+
+            {% if datasets %}
+                {% for dataset in datasets %}
+                    <div class="card sh-card-interactive mb-3">
+                        <div class="card-body">
+                            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-1">
+                                <h3 class="h5 mb-0">
+                                    {% if dataset.ds_meta_data.dataset_doi %}
+                                        <a href="{{ url_for('dataset.subdomain_index', doi=dataset.ds_meta_data.dataset_doi) }}" class="sh-card-title-link">
+                                            {{ dataset.ds_meta_data.title }}
+                                        </a>
+                                    {% elif current_user.is_authenticated and current_user.id == dataset.user_id %}
+                                        <a href="{{ url_for('dataset.get_unsynchronized_dataset', dataset_id=dataset.id) }}" class="sh-card-title-link">
+                                            {{ dataset.ds_meta_data.title }}
+                                        </a>
+                                    {% else %}
+                                        {{ dataset.ds_meta_data.title }}
+                                    {% endif %}
+                                </h3>
+                                <div class="d-flex flex-wrap gap-1 align-items-center">
+                                    <span class="badge {{ 'sh-badge-song' if dataset.dataset_type == 'song' else 'sh-badge-uvl' }}">
+                                        {{ 'Song' if dataset.dataset_type == 'song' else 'UVL' }}
+                                    </span>
+                                    <span class="badge sh-badge-pub">{{ dataset.get_cleaned_publication_type() }}</span>
+                                </div>
+                            </div>
+                            <p class="text-secondary small mb-2">{{ dataset.created_at.strftime('%B %d, %Y at %I:%M %p') }}</p>
+                            <p class="card-text mb-2">{{ dataset.ds_meta_data.description }}</p>
+
+                            {% if dataset.ds_meta_data.authors %}
+                                <div class="mb-2">
+                                    {% for author in dataset.ds_meta_data.authors %}
+                                        <p class="p-0 m-0 small text-muted">
+                                            {{ author.name }}
+                                            {% if author.affiliation %}({{ author.affiliation }}){% endif %}
+                                            {% if author.orcid %}({{ author.orcid }}){% endif %}
+                                        </p>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+
+                            {% if dataset.ds_meta_data.tags %}
+                                <div class="mb-3 d-flex flex-wrap gap-1">
+                                    {% for tag in dataset.ds_meta_data.tags.split(',') %}
+                                        <span class="badge sh-tag-pill">{{ tag.strip() }}</span>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+
+                            <div class="d-flex gap-2 align-items-center pt-2 border-top">
+                                <a href="{{ url_for('dataset.download_dataset', dataset_id=dataset.id) }}" class="btn btn-outline-primary btn-sm">
+                                    <i data-feather="download" class="center-button-icon"></i>
+                                    Download ({{ dataset.get_file_total_size_for_human() }})
+                                </a>
+                                {% if is_curator or (current_user.is_authenticated and current_user.id == dataset.user_id) %}
+                                    <form method="POST" action="{{ url_for('community.remove_dataset', community_id=community.id, dataset_id=dataset.id) }}" class="d-inline">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                            <i data-feather="trash-2" class="center-button-icon"></i>
+                                            Remove
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="card">
+                    <div class="card-body">
+                        <p class="card-text text-secondary mb-0">No datasets have been added to this community yet.</p>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="col-xl-4 col-lg-12">
+            {% set curator_redirect = none %}
+            {% include "community/_curators_card.html" %}
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Propose a dataset</h5>
+                </div>
+                <div class="card-body">
+                    {% if current_user.is_authenticated %}
+                        {% if available_datasets %}
+                            <form method="POST" action="{{ url_for('community.propose_dataset', community_id=community.id) }}">
+                                {{ add_dataset_form.hidden_tag() }}
+                                <div class="mb-3">
+                                    <label for="dataset_id" class="form-label">Select one of your datasets</label>
+                                    <select name="dataset_id" id="dataset_id" class="form-select" required>
+                                        {% for ds in available_datasets %}
+                                            <option value="{{ ds.id }}">{{ ds.ds_meta_data.title }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <button type="submit" class="btn btn-primary w-100">Send request</button>
+                            </form>
+                        {% else %}
+                            <p class="text-secondary mb-0">
+                                You have no datasets available to propose to this community.
+                            </p>
+                        {% endif %}
+                    {% else %}
+                        <p class="text-secondary mb-0">
+                            <a href="{{ url_for('auth.login') }}">Log in</a> to propose your own datasets to this community.
+                        </p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% endblock %}
