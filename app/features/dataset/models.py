@@ -96,12 +96,26 @@ class BaseDataset(db.Model):
     def get_cleaned_publication_type(self):
         return self.ds_meta_data.publication_type.name.replace("_", " ").title()
 
-    def get_zenodo_url(self):
-        if self.ds_meta_data.dataset_doi and self.ds_meta_data.deposition_id:
-            if "sandbox" in os.getenv("ZENODO_API_URL", ""):
+    def _resolve_zenodo_url(self, live_segment: str, env_aware_default: bool) -> str | None:
+        if not (self.ds_meta_data.dataset_doi and self.ds_meta_data.deposition_id):
+            return None
+        api_url = (os.getenv("ZENODO_API_URL") or "").strip().rstrip("/")
+        if api_url:
+            if "sandbox.zenodo.org" in api_url:
                 return f"https://sandbox.zenodo.org/records/{self.ds_meta_data.deposition_id}"
-            return f"https://zenodo.org/record/{self.ds_meta_data.deposition_id}"
-        return None
+            if "zenodo.org" in api_url:
+                return f"https://zenodo.org/{live_segment}/{self.ds_meta_data.deposition_id}"
+            public_url = api_url.replace("fakenodo:5000", "localhost:5001")
+            return f"{public_url}/{self.ds_meta_data.deposition_id}"
+        if env_aware_default and os.getenv("FLASK_ENV", "development") != "production":
+            return f"https://sandbox.zenodo.org/records/{self.ds_meta_data.deposition_id}"
+        return f"https://zenodo.org/{live_segment}/{self.ds_meta_data.deposition_id}"
+
+    def get_zenodo_url(self):
+        return BaseDataset._resolve_zenodo_url(self, live_segment="record", env_aware_default=False)
+
+    def get_zenodo_record_url(self):
+        return BaseDataset._resolve_zenodo_url(self, live_segment="records", env_aware_default=True)
 
     def get_files_count(self):
         return len(self.files())

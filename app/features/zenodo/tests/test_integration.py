@@ -93,3 +93,20 @@ def test_test_endpoint_is_forbidden_for_regular_users(test_client):
 
     assert response.status_code == 403
     requests_mock.post.assert_not_called()
+
+
+def test_status_endpoint_requires_login(test_client):
+    response = test_client.get("/zenodo/status")
+    assert response.status_code == 302
+    assert "/login" in response.headers["Location"]
+
+
+def test_status_endpoint_allows_regular_users_and_reports_connectivity(test_client):
+    create_user(test_client.application, "user-status@example.com", "user")
+    login(test_client, "user-status@example.com")
+    with patch("app.features.zenodo.services.requests") as requests_mock:
+        requests_mock.get.return_value = _response(200)
+        response = test_client.get("/zenodo/status")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"success": True}

@@ -6,10 +6,12 @@
   "runServices": [
     "web",
     "db",
-    "nginx"
+    "nginx",
+    "fakenodo"
   ],
   "forwardPorts": [
     5000,
+    5001,
     3306,
     80
   ],

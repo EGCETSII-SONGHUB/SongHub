@@ -27,10 +27,11 @@ class ZenodoService(BaseService):
         else:
             default_url = "https://sandbox.zenodo.org/api/deposit/depositions"
 
-        return os.getenv("ZENODO_API_URL", default_url)
+        url = os.getenv("ZENODO_API_URL") or default_url
+        return url.strip().rstrip("/")
 
     def get_zenodo_access_token(self):
-        return os.getenv("ZENODO_ACCESS_TOKEN")
+        return os.getenv("ZENODO_ACCESS_TOKEN") or None
 
     def __init__(self):
         super().__init__(ZenodoRepository())
@@ -46,7 +47,11 @@ class ZenodoService(BaseService):
         Returns:
             bool: True if the connection is successful, False otherwise.
         """
-        response = requests.get(self.ZENODO_API_URL, params=self.params, headers=self.headers)
+        try:
+            response = requests.get(self.ZENODO_API_URL, params=self.params, headers=self.headers)
+        except requests.RequestException as exc:
+            logger.warning("Zenodo connection check failed: %s", exc)
+            return False
         return response.status_code == 200
 
     def test_full_connection(self) -> Response:
@@ -156,20 +161,8 @@ class ZenodoService(BaseService):
             raise Exception("Failed to get depositions")
         return response.json()
 
-    def create_new_deposition(self, dataset: DataSet) -> dict:
-        """
-        Create a new deposition in Zenodo.
-
-        Args:
-            dataset (DataSet): The DataSet object containing the metadata of the deposition.
-
-        Returns:
-            dict: The response in JSON format with the details of the created deposition.
-        """
-
-        logger.info("Dataset sending to Zenodo...")
-        logger.info(f"Publication type...{dataset.ds_meta_data.publication_type.value}")
-
+    def build_metadata_payload(self, dataset: DataSet) -> dict:
+        """Build the Zenodo/Fakenodo metadata envelope for a dataset."""
         publication_type = dataset.ds_meta_data.publication_type.value
         metadata = {
             "title": dataset.ds_meta_data.title,
@@ -193,8 +186,23 @@ class ZenodoService(BaseService):
             "access_right": "open",
             "license": "CC-BY-4.0",
         }
+        return {"metadata": metadata}
 
-        data = {"metadata": metadata}
+    def create_new_deposition(self, dataset: DataSet) -> dict:
+        """
+        Create a new deposition in Zenodo.
+
+        Args:
+            dataset (DataSet): The DataSet object containing the metadata of the deposition.
+
+        Returns:
+            dict: The response in JSON format with the details of the created deposition.
+        """
+
+        logger.info("Dataset sending to Zenodo...")
+        logger.info(f"Publication type...{dataset.ds_meta_data.publication_type.value}")
+
+        data = self.build_metadata_payload(dataset)
 
         response = requests.post(self.ZENODO_API_URL, params=self.params, json=data, headers=self.headers)
         if response.status_code != 201:
@@ -224,11 +232,24 @@ class ZenodoService(BaseService):
         data = {"name": filename}
         if user is not None:
             user_id = user.id
+        elif getattr(dataset, "user_id", None) is not None:
+            user_id = dataset.user_id
         elif current_user and getattr(current_user, "is_authenticated", False):
             user_id = current_user.id
         else:
-            user_id = dataset.user_id
-        file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}/", filename)
+            user_id = None
+
+        file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}", filename)
+        if not os.path.isfile(file_path):
+            alt_path = os.path.join(
+                os.getenv("WORKING_DIR", ""),
+                "uploads",
+                f"user_{str(user_id)}",
+                f"dataset_{dataset.id}",
+                filename,
+            )
+            if os.path.isfile(alt_path):
+                file_path = alt_path
 
         publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/files"
         with open(file_path, "rb") as file:
@@ -249,14 +270,94 @@ class ZenodoService(BaseService):
         deposition_id = deposition["id"]
         for file in dataset.files():
             self.upload_file(dataset, deposition_id, file)
-        self.publish_deposition(deposition_id)
-        doi = self.get_doi(deposition_id)
+        publish_resp = self.publish_deposition(deposition_id)
+        doi = self.get_doi(deposition_id) or (publish_resp or {}).get("doi")
         dataset.ds_meta_data.deposition_id = deposition_id
         dataset.ds_meta_data.dataset_doi = doi
         from app import db
 
         db.session.commit()
         return {"status": "synchronized", "deposition_id": deposition_id, "doi": doi}
+
+    def update_deposition_metadata(self, dataset: DataSet) -> dict:
+        """Update metadata on an existing deposition without minting a new DOI."""
+        deposition_id = dataset.ds_meta_data.deposition_id
+        if not deposition_id:
+            raise ValueError("Dataset has no deposition_id")
+
+        response = requests.put(
+            f"{self.ZENODO_API_URL}/{deposition_id}",
+            params=self.params,
+            json=self.build_metadata_payload(dataset),
+            headers=self.headers,
+            timeout=15,
+        )
+        if response.status_code not in (200, 201, 202, 404, 405):
+            raise Exception(f"Failed to update deposition metadata: {response.status_code}")
+
+        return {
+            "status": "synchronized",
+            "deposition_id": deposition_id,
+            "doi": dataset.ds_meta_data.dataset_doi,
+        }
+
+    def create_new_version(self, dataset: DataSet) -> dict:
+        """Create a new Zenodo/Fakenodo version, upload current files, publish and record DOI mapping."""
+        old_deposition_id = dataset.ds_meta_data.deposition_id
+        if not old_deposition_id:
+            raise ValueError("Dataset has no deposition_id")
+        old_doi = dataset.ds_meta_data.dataset_doi
+
+        response = requests.post(
+            f"{self.ZENODO_API_URL}/{old_deposition_id}/actions/newversion",
+            params=self.params,
+            json=self.build_metadata_payload(dataset),
+            headers=self.headers,
+            timeout=15,
+        )
+        if response.status_code not in (200, 201, 202):
+            raise Exception(f"Failed to create new version: {response.status_code}")
+
+        body = response.json() or {}
+        latest_draft = ((body.get("links") or {}).get("latest_draft") or "").rstrip("/")
+        tail = latest_draft.rsplit("/", 1)[-1] if latest_draft else ""
+        new_deposition_id = int(tail) if tail.isdigit() else body["id"]
+
+        put_resp = requests.put(
+            f"{self.ZENODO_API_URL}/{new_deposition_id}",
+            params=self.params,
+            json=self.build_metadata_payload(dataset),
+            headers=self.headers,
+            timeout=15,
+        )
+        if put_resp.status_code not in (200, 201, 202, 404, 405):
+            raise Exception(f"Failed to update new version metadata: {put_resp.status_code}")
+
+        for file in dataset.files():
+            self.upload_file(dataset, new_deposition_id, file)
+
+        publish_resp = self.publish_deposition(new_deposition_id)
+        new_doi = self.get_doi(new_deposition_id) or (publish_resp or {}).get("doi")
+
+        dataset.ds_meta_data.deposition_id = new_deposition_id
+        if new_doi:
+            dataset.ds_meta_data.dataset_doi = new_doi
+
+        from app import db
+        from app.features.dataset.models import DOIMapping
+
+        if old_doi and new_doi and old_doi != new_doi:
+            existing_mapping = DOIMapping.query.filter_by(dataset_doi_old=old_doi, dataset_doi_new=new_doi).first()
+            if existing_mapping is None:
+                db.session.add(DOIMapping(dataset_doi_old=old_doi, dataset_doi_new=new_doi))
+
+        db.session.commit()
+        return {
+            "status": "synchronized",
+            "deposition_id": new_deposition_id,
+            "doi": dataset.ds_meta_data.dataset_doi,
+            "previous_doi": old_doi,
+        }
 
     def publish_deposition(self, deposition_id: int) -> dict:
         """

@@ -23,13 +23,23 @@
         <i data-feather="arrow-left" class="center-button-icon"></i>
         Explore more datasets
     </a>
-    {% if dataset.dataset_type == "song" and current_user.is_authenticated and current_user.id == dataset.user_id %}
-        <a href="{{ url_for('songdataset.edit_dataset_page', dataset_id=dataset.id) }}"
-           class="btn btn-outline-secondary btn-sm" id="edit-song-dataset">
-            <i data-feather="edit" class="center-button-icon"></i>
-            Edit song dataset
-        </a>
-    {% endif %}
+    <div class="d-flex flex-wrap gap-2">
+        {% if not dataset.ds_meta_data.dataset_doi and current_user.is_authenticated and current_user.id == dataset.user_id %}
+            <form method="POST" action="{{ url_for('dataset.synchronize_unsynchronized_dataset', dataset_id=dataset.id) }}" class="d-inline">
+                <button type="submit" class="btn btn-outline-success btn-sm" id="sync-dataset-btn">
+                    <i data-feather="refresh-cw" class="center-button-icon"></i>
+                    Synchronize with Zenodo/Fakenodo
+                </button>
+            </form>
+        {% endif %}
+        {% if dataset.dataset_type == "song" and current_user.is_authenticated and current_user.id == dataset.user_id %}
+            <a href="{{ url_for('songdataset.edit_dataset_page', dataset_id=dataset.id) }}"
+               class="btn btn-outline-secondary btn-sm" id="edit-song-dataset">
+                <i data-feather="edit" class="center-button-icon"></i>
+                Edit song dataset
+            </a>
+        {% endif %}
+    </div>
 </div>
 
 <div class="row">
@@ -106,21 +116,16 @@
                 </div>
                 {% endif %}
 
-                {% if dataset.ds_meta_data.dataset_doi and dataset.ds_meta_data.deposition_id %}
+                {% set zenodo_record_url = dataset.get_zenodo_record_url() %}
+                {% if zenodo_record_url %}
                 <div class="row mb-2">
                     <div class="col-md-3 col-12">
                         <span class="sh-meta-label">Zenodo record</span>
                     </div>
                     <div class="col-md-9 col-12">
-                        {% if FLASK_ENV == 'production' %}
-                            <a href="https://zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}" target="_blank">
-                                https://zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}
-                            </a>
-                        {% else %}
-                            <a href="https://sandbox.zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}" target="_blank">
-                                https://sandbox.zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}
-                            </a>
-                        {% endif %}
+                        <a href="{{ zenodo_record_url }}" target="_blank">
+                            {{ zenodo_record_url }}
+                        </a>
                     </div>
                 </div>
                 {% endif %}
