@@ -1,14 +1,12 @@
-import os
-
 from flask import current_app, url_for
 from flask_login import current_user, login_user
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
 from app import db
 from app.features.auth.models import Role, User
 from app.features.auth.repositories import UserRepository
+from app.features.dataset.storage import user_temp_directory
 from app.features.email.services import EmailService
 from app.features.profile.models import UserProfile
 from app.features.profile.repositories import UserProfileRepository
@@ -110,7 +108,7 @@ class AuthenticationService(BaseService):
         return None
 
     def temp_folder_by_user(self, user: User) -> str:
-        return os.path.join(uploads_folder_name(), "temp", str(user.id))
+        return user_temp_directory(user.id)
 
     def list_users(self):
         return self.repository.list_all()

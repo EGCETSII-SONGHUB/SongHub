@@ -4,6 +4,7 @@ from flask import has_request_context, request
 
 from app import db
 from app.features.dataset.models import BaseDataset
+from app.features.dataset.storage import dataset_directory
 
 
 class SongMetrics(db.Model):
@@ -72,12 +73,8 @@ class SongDataset(BaseDataset):
         return sum(file.size for file in self.song_files)
 
     def file_path(self, working_dir: str | None = None) -> str:
-        root = os.getenv("WORKING_DIR", "") if working_dir is None else working_dir
         return os.path.join(
-            root,
-            "uploads",
-            f"user_{self.user_id}",
-            f"dataset_{self.id}",
+            dataset_directory(self.user_id, self.id, working_dir=working_dir),
             self.song_metadata.csv_filename,
         )
 

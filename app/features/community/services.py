@@ -1,7 +1,6 @@
 import os
 import uuid
 
-from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 from sqlalchemy import func
 from werkzeug.datastructures import FileStorage
@@ -13,6 +12,7 @@ from app.features.community.models import Community, CommunityDatasetRequest
 from app.features.community.repositories import CommunityDatasetRequestRepository, CommunityRepository
 from app.features.dataset.models import BaseDataset
 from app.features.dataset.repositories import DataSetRepository
+from app.features.dataset.storage import resolve_uploads_root
 
 ALLOWED_LOGO_EXTENSIONS = frozenset({"png", "jpg", "jpeg", "gif", "svg", "webp"})
 _INVALID_LOGO_MSG = "Logo must be an image file (png, jpg, jpeg, gif, svg, webp)."
@@ -51,8 +51,7 @@ class CommunityService(BaseService):
 
     def logos_directory(self) -> str:
         """Return the directory where uploaded community logos are stored."""
-        working_dir = os.getenv("WORKING_DIR", "")
-        return os.path.join(working_dir, uploads_folder_name(), "communities")
+        return os.path.join(resolve_uploads_root(), "communities")
 
     def _save_logo_file(self, logo_file: FileStorage) -> str:
         if not is_allowed_logo_filename(logo_file.filename):
