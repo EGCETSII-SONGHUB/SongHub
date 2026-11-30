@@ -10,6 +10,7 @@ from splent_framework.services.BaseService import BaseService
 
 from app import db
 from app.features.dataset.models import Author, DSMetaData, PublicationType
+from app.features.dataset.storage import dataset_directory
 from app.features.songdataset.models import SongDataset, SongFile, SongMetadata, SongMetrics
 from app.features.songdataset.repositories import (
     SongDatasetRepository,
@@ -150,21 +151,21 @@ class SongDatasetService(BaseService):
         )
         dataset.song_files.append(SongFile(name=safe_name, checksum=checksum, size=os.path.getsize(source)))
 
+        copied_path = None
         try:
             db.session.add(dataset)
+            db.session.flush()
+            destination = dataset_directory(current_user.id, dataset.id)
+            os.makedirs(destination, exist_ok=True)
+            copied_path = os.path.join(destination, safe_name)
+            shutil.copy2(source, copied_path)
             db.session.commit()
         except Exception:
             db.session.rollback()
+            if copied_path and os.path.exists(copied_path):
+                os.remove(copied_path)
             raise
 
-        destination = os.path.join(
-            os.getenv("WORKING_DIR", ""),
-            "uploads",
-            f"user_{current_user.id}",
-            f"dataset_{dataset.id}",
-        )
-        os.makedirs(destination, exist_ok=True)
-        shutil.copy2(source, os.path.join(destination, safe_name))
         if os.path.exists(source):
             os.remove(source)
         return dataset
@@ -207,12 +208,7 @@ class SongDatasetService(BaseService):
                 summary = self.summarize_file(temporary_path)
                 with open(temporary_path, "rb") as stream:
                     checksum = hashlib.md5(stream.read()).hexdigest()
-                destination = os.path.join(
-                    os.getenv("WORKING_DIR", ""),
-                    "uploads",
-                    f"user_{dataset.user_id}",
-                    f"dataset_{dataset.id}",
-                )
+                destination = dataset_directory(dataset.user_id, dataset.id)
                 os.makedirs(destination, exist_ok=True)
                 old_path = os.path.join(destination, dataset.song_metadata.csv_filename)
                 new_path = os.path.join(destination, new_name)

@@ -6,10 +6,13 @@ instead of persisted rows.
 """
 
 import hashlib
+import os
+import tempfile
 from types import SimpleNamespace
 
 import pytest
 
+from app.features.dataset import storage
 from app.features.dataset.forms import DataSetForm
 from app.features.dataset.models import DataSet, PublicationType
 from app.features.dataset.services import SizeService, calculate_checksum_and_size
@@ -126,3 +129,31 @@ def test_files_and_sizes_are_aggregated_across_feature_models():
 def test_publication_type_none_is_the_documented_default_value():
     assert PublicationType.NONE.value == "none"
     assert PublicationType("article") is PublicationType.JOURNAL_ARTICLE
+
+
+def test_resolve_uploads_root_uses_working_dir_when_writable(monkeypatch, tmp_path):
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.delenv("UPLOADS_DIR", raising=False)
+
+    assert storage.resolve_uploads_root() == str(tmp_path / "uploads")
+    assert storage.dataset_directory(7, 15) == os.path.join(str(tmp_path / "uploads"), "user_7", "dataset_15")
+
+
+def test_resolve_uploads_root_falls_back_when_working_dir_is_unwritable(monkeypatch):
+    monkeypatch.setenv("WORKING_DIR", "/workspace/")
+    monkeypatch.delenv("UPLOADS_DIR", raising=False)
+    monkeypatch.setattr(storage, "_can_create_or_write", lambda path: path == "uploads")
+
+    assert storage.resolve_uploads_root() == "uploads"
+    assert storage.dataset_directory(3, 9) == os.path.join("uploads", "user_3", "dataset_9")
+
+
+def test_resolve_uploads_root_and_temp_dir_fall_back_to_tempdir_when_cwd_unwritable(monkeypatch):
+    monkeypatch.setenv("WORKING_DIR", "/workspace/")
+    monkeypatch.delenv("UPLOADS_DIR", raising=False)
+    monkeypatch.setattr(storage, "_can_create_or_write", lambda _path: False)
+
+    expected_root = os.path.join(tempfile.gettempdir(), "songhub_uploads")
+    assert storage.resolve_uploads_root() == expected_root
+    assert storage.dataset_directory(4, 11) == os.path.join(expected_root, "user_4", "dataset_11")
+    assert storage.user_temp_directory(4) == os.path.join(expected_root, "temp", "4")

@@ -9,6 +9,7 @@ from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
 from app.features.dataset.models import DataSet
+from app.features.dataset.storage import dataset_directory, resolve_writable_dir
 from app.features.zenodo.repositories import ZenodoRepository
 
 logger = logging.getLogger(__name__)
@@ -67,7 +68,7 @@ class ZenodoService(BaseService):
         messages = []  # List to store messages
 
         # Create a test file
-        working_dir = os.getenv("WORKING_DIR", "")
+        working_dir = resolve_writable_dir(os.getenv("WORKING_DIR", ""))
         file_path = os.path.join(working_dir, "test_file.txt")
         with open(file_path, "w") as f:
             f.write("This is a test file with some content.")
@@ -241,13 +242,7 @@ class ZenodoService(BaseService):
 
         file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}", filename)
         if not os.path.isfile(file_path):
-            alt_path = os.path.join(
-                os.getenv("WORKING_DIR", ""),
-                "uploads",
-                f"user_{str(user_id)}",
-                f"dataset_{dataset.id}",
-                filename,
-            )
+            alt_path = os.path.join(dataset_directory(user_id, dataset.id), filename)
             if os.path.isfile(alt_path):
                 file_path = alt_path
 
