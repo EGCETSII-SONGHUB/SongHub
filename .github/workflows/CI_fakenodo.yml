@@ -1,0 +1,49 @@
+name: Fakenodo
+
+on:
+  pull_request:
+    branches: [main, trunk]
+    paths:
+      - "fakenodo/**"
+      - "docker/images/Dockerfile.fakenodo"
+      - ".github/workflows/CI_fakenodo.yml"
+
+  push:
+    branches: [main, trunk]
+    paths:
+      - "fakenodo/**"
+      - "docker/images/Dockerfile.fakenodo"
+      - ".github/workflows/CI_fakenodo.yml"
+
+jobs:
+  test-fakenodo:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        working-directory: fakenodo
+        run: |
+          pip install -r requirements.txt
+          pip install pytest black
+
+      - name: Format
+        working-directory: fakenodo
+        run: black --check .
+
+      - name: Test
+        working-directory: fakenodo
+        run: python -m pytest tests -v
+
+      - name: Build
+        run: |
+          docker build \
+            -f docker/images/Dockerfile.fakenodo \
+            -t fakenodo \
+            .

@@ -10,11 +10,13 @@ import os
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, DataSet, DOIMapping, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.hubfile.models import Hubfile
 from app.features.songdataset.models import SongDataset, SongFile, SongMetadata, SongMetrics
 from app.features.zenodo.services import ZenodoService
 
@@ -102,6 +104,15 @@ def test_test_connection_is_false_on_error_status(test_app):
         service = ZenodoService()
         with patch("app.features.zenodo.services.requests") as requests_mock:
             requests_mock.get.return_value = _response(401)
+            assert service.test_connection() is False
+
+
+def test_test_connection_returns_false_on_network_error(test_app):
+    with test_app.app_context():
+        service = ZenodoService()
+        with patch("app.features.zenodo.services.requests") as requests_mock:
+            requests_mock.RequestException = requests.RequestException
+            requests_mock.get.side_effect = requests.ConnectionError("connection refused")
             assert service.test_connection() is False
 
 
@@ -299,6 +310,146 @@ def test_synchronize_dataset_publishes_song_dataset_without_request_user(
         assert dataset.ds_meta_data.dataset_doi == "10.5281/zenodo.88"
         create_metadata = requests_mock.post.call_args_list[0].kwargs["json"]["metadata"]
         assert create_metadata["keywords"] == ["rock", "spotify", "songhub"]
+
+
+def test_synchronize_dataset_publishes_uvl_dataset_without_conceptrecid_or_token(
+    test_app, clean_database, tmp_path, monkeypatch
+):
+    monkeypatch.delenv("ZENODO_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("ZENODO_API_URL", "http://localhost:5000/fakenodo/api/deposit/depositions")
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    with test_app.app_context():
+        dataset = _create_dataset("uvl-sync@example.com", tags="spl")
+        fm = _create_feature_model(dataset, "model1.uvl")
+        hubfile = Hubfile(name="model1.uvl", checksum="abc", size=15, feature_model_id=fm.id)
+        db.session.add(hubfile)
+        db.session.commit()
+
+        file_dir = tmp_path / "uploads" / f"user_{dataset.user_id}" / f"dataset_{dataset.id}"
+        file_dir.mkdir(parents=True)
+        (file_dir / "model1.uvl").write_text("features\n    Root\n")
+
+        with patch("app.features.zenodo.services.requests") as requests_mock:
+            requests_mock.post.side_effect = [
+                _response(201, {"id": 51}),
+                _response(201, {"id": 1}),
+                _response(202, {"state": "done"}),
+            ]
+            requests_mock.get.return_value = _response(200, {"id": 51, "doi": "10.5281/fakenodo.51"})
+            result = ZenodoService().synchronize_dataset(dataset)
+
+        assert result == {"status": "synchronized", "deposition_id": 51, "doi": "10.5281/fakenodo.51"}
+        assert dataset.ds_meta_data.deposition_id == 51
+        assert dataset.ds_meta_data.dataset_doi == "10.5281/fakenodo.51"
+        create_metadata = requests_mock.post.call_args_list[0].kwargs["json"]["metadata"]
+        assert create_metadata["keywords"] == ["spl", "uvlhub"]
+
+
+def test_update_deposition_metadata_keeps_existing_doi(test_app, clean_database, monkeypatch):
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo.test/api/deposit/depositions")
+    with test_app.app_context():
+        dataset = _create_dataset("meta-edit@example.com", model_class=SongDataset)
+        dataset.ds_meta_data.deposition_id = 12
+        dataset.ds_meta_data.dataset_doi = "10.5281/fakenodo.12"
+        db.session.commit()
+
+        with patch("app.features.zenodo.services.requests") as requests_mock:
+            requests_mock.put.return_value = _response(200, {"id": 12, "doi": "10.5281/fakenodo.12"})
+            result = ZenodoService().update_deposition_metadata(dataset)
+
+        assert result == {"status": "synchronized", "deposition_id": 12, "doi": "10.5281/fakenodo.12"}
+        assert dataset.ds_meta_data.dataset_doi == "10.5281/fakenodo.12"
+        requests_mock.put.assert_called_once()
+        assert requests_mock.put.call_args[0][0] == "http://fakenodo.test/api/deposit/depositions/12"
+
+
+def test_create_new_version_mints_new_doi_and_records_doi_mapping(test_app, clean_database, tmp_path, monkeypatch):
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo.test/api/deposit/depositions")
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    with test_app.app_context():
+        dataset = _create_dataset("newver@example.com", model_class=SongDataset)
+        dataset.ds_meta_data.deposition_id = 12
+        dataset.ds_meta_data.dataset_doi = "10.5281/fakenodo.12"
+        song_file = SongFile(name="v2.csv", checksum="def", size=14, dataset_id=dataset.id)
+        db.session.add(song_file)
+        db.session.commit()
+
+        file_dir = tmp_path / "uploads" / f"user_{dataset.user_id}" / f"dataset_{dataset.id}"
+        file_dir.mkdir(parents=True)
+        (file_dir / "v2.csv").write_bytes(b"Artist,Track\n")
+
+        with patch("app.features.zenodo.services.requests") as requests_mock:
+            requests_mock.post.side_effect = [
+                _response(
+                    201,
+                    {
+                        "id": 12,
+                        "links": {"latest_draft": "http://fakenodo.test/api/deposit/depositions/13"},
+                    },
+                ),
+                _response(201, {"id": 2}),
+                _response(202, {"state": "done"}),
+            ]
+            requests_mock.put.return_value = _response(200, {"id": 13})
+            requests_mock.get.return_value = _response(200, {"id": 13, "doi": "10.5281/fakenodo.13"})
+            result = ZenodoService().create_new_version(dataset)
+
+        assert result == {
+            "status": "synchronized",
+            "deposition_id": 13,
+            "doi": "10.5281/fakenodo.13",
+            "previous_doi": "10.5281/fakenodo.12",
+        }
+        assert dataset.ds_meta_data.deposition_id == 13
+        assert dataset.ds_meta_data.dataset_doi == "10.5281/fakenodo.13"
+        mapping = DOIMapping.query.filter_by(dataset_doi_old="10.5281/fakenodo.12").first()
+        assert mapping is not None
+        assert mapping.dataset_doi_new == "10.5281/fakenodo.13"
+
+
+def test_fakenodo_202_newversion_and_405_put_are_supported(test_app, clean_database, tmp_path, monkeypatch):
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo:5000/api/deposit/depositions")
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    with test_app.app_context():
+        dataset = _create_dataset("fakenodo202@example.com", model_class=SongDataset)
+        dataset.ds_meta_data.deposition_id = 12
+        dataset.ds_meta_data.dataset_doi = "10.9999/fakenodo.12.1"
+        song_file = SongFile(name="v2.csv", checksum="def", size=14, dataset_id=dataset.id)
+        db.session.add(song_file)
+        db.session.commit()
+
+        file_dir = tmp_path / "uploads" / f"user_{dataset.user_id}" / f"dataset_{dataset.id}"
+        file_dir.mkdir(parents=True)
+        (file_dir / "v2.csv").write_bytes(b"Artist,Track\n")
+
+        service = ZenodoService()
+        with patch("app.features.zenodo.services.requests") as requests_mock:
+            requests_mock.put.return_value = _response(405)
+            meta_result = service.update_deposition_metadata(dataset)
+        assert meta_result == {
+            "status": "synchronized",
+            "deposition_id": 12,
+            "doi": "10.9999/fakenodo.12.1",
+        }
+
+        with patch("app.features.zenodo.services.requests") as requests_mock:
+            requests_mock.post.side_effect = [
+                _response(
+                    202,
+                    {"id": 13, "concept_doi": "10.9999/fakenodo.12", "version": 2, "doi": None},
+                ),
+                _response(201, {"filename": "v2.csv"}),
+                _response(202, {"id": 13, "doi": "10.9999/fakenodo.12.2"}),
+            ]
+            requests_mock.put.return_value = _response(405)
+            requests_mock.get.return_value = _response(200, {"id": 13, "doi": "10.9999/fakenodo.12.2"})
+            ver_result = service.create_new_version(dataset)
+
+        assert ver_result["deposition_id"] == 13
+        assert ver_result["doi"] == "10.9999/fakenodo.12.2"
+        mapping = DOIMapping.query.filter_by(dataset_doi_old="10.9999/fakenodo.12.1").first()
+        assert mapping is not None
+        assert mapping.dataset_doi_new == "10.9999/fakenodo.12.2"
 
 
 # --------------------------------------------------------------------------

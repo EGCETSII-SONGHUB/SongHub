@@ -72,10 +72,42 @@ def test_get_zenodo_url_is_none_without_a_deposition_id():
     assert DataSet.get_zenodo_url(dataset) is None
 
 
-def test_get_zenodo_url_points_at_the_deposition_record():
+def test_get_zenodo_url_points_at_the_deposition_record(monkeypatch):
+    monkeypatch.delenv("ZENODO_API_URL", raising=False)
     dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=42, dataset_doi="10.1234/dataset1"))
 
     assert DataSet.get_zenodo_url(dataset) == "https://zenodo.org/record/42"
+
+
+def test_get_zenodo_url_points_at_the_sandbox_record(monkeypatch):
+    monkeypatch.setenv("ZENODO_API_URL", "https://sandbox.zenodo.org/records")
+    dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=42, dataset_doi="10.1234/dataset1"))
+
+    assert DataSet.get_zenodo_url(dataset) == "https://sandbox.zenodo.org/records/42"
+
+
+def test_get_zenodo_url_and_record_url_use_fakenodo_when_configured(monkeypatch):
+    monkeypatch.setenv("ZENODO_API_URL", "http://localhost:5001/api/deposit/depositions/")
+    dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=42, dataset_doi="10.9999/fakenodo.42.1"))
+
+    expected = "http://localhost:5001/api/deposit/depositions/42"
+    assert DataSet.get_zenodo_url(dataset) == expected
+    assert DataSet.get_zenodo_record_url(dataset) == expected
+
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo:5000/api/deposit/depositions")
+    assert DataSet.get_zenodo_url(dataset) == expected
+    assert DataSet.get_zenodo_record_url(dataset) == expected
+
+
+def test_get_zenodo_record_url_defaults_by_flask_env(monkeypatch):
+    monkeypatch.delenv("ZENODO_API_URL", raising=False)
+    dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=7, dataset_doi="10.1234/d7"))
+
+    monkeypatch.setenv("FLASK_ENV", "development")
+    assert DataSet.get_zenodo_record_url(dataset) == "https://sandbox.zenodo.org/records/7"
+
+    monkeypatch.setenv("FLASK_ENV", "production")
+    assert DataSet.get_zenodo_record_url(dataset) == "https://zenodo.org/records/7"
 
 
 def test_files_and_sizes_are_aggregated_across_feature_models():

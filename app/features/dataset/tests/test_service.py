@@ -4,13 +4,15 @@ import os
 import shutil
 from datetime import datetime, timezone
 from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
 import pytest
 from werkzeug.datastructures import FileStorage
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import PublicationType
+from app.features.dataset.models import DataSet, PublicationType
 from app.features.dataset.repositories import AuthorRepository, DataSetRepository, DSMetaDataRepository
 from app.features.dataset.services import (
     DataSetService,
@@ -19,6 +21,7 @@ from app.features.dataset.services import (
     DSMetaDataService,
     DSViewRecordService,
 )
+from app.features.profile.models import UserProfile
 
 pytestmark = pytest.mark.service
 
@@ -218,3 +221,73 @@ def test_build_download_archive_yields_an_empty_zip_when_nothing_was_uploaded(
         with ZipFile(os.path.join(tmp_dir, zip_name)) as archive:
             assert archive.namelist() == []
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def test_upload_dataset_synchronizes_uvl_with_fakenodo_without_conceptrecid(
+    test_app, clean_database, monkeypatch, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo.test/api/deposit/depositions")
+    monkeypatch.delenv("ZENODO_ACCESS_TOKEN", raising=False)
+
+    with test_app.app_context():
+        owner = _make_user("uvl-fakenodo@example.com")
+        owner.profile = UserProfile(user_id=owner.id, name="Ada", surname="Lovelace", affiliation="Lab")
+        UserRepository().session.commit()
+
+        service = DataSetService()
+        staged = service.save_temp_uvl(_uvl_upload("model.uvl"), owner)
+        assert staged["code"] == 200
+
+        fm_form = SimpleNamespace(
+            uvl_filename=SimpleNamespace(data="model.uvl"),
+            get_fmmetadata=lambda: {
+                "uvl_filename": "model.uvl",
+                "title": "Model 1",
+                "description": "UVL model",
+                "publication_type": PublicationType.NONE.name,
+                "publication_doi": None,
+                "tags": "uvl",
+                "uvl_version": "1.0",
+            },
+            get_authors=lambda: [],
+        )
+        form = SimpleNamespace(
+            get_dsmetadata=lambda: {
+                "title": "UVL Fakenodo Dataset",
+                "description": "Synced without conceptrecid",
+                "publication_type": PublicationType.NONE.name,
+                "publication_doi": None,
+                "tags": "uvl",
+            },
+            get_authors=lambda: [],
+            feature_models=[fm_form],
+        )
+
+        def _resp(status_code, payload=None):
+            resp = MagicMock()
+            resp.status_code = status_code
+            resp.json.return_value = payload or {}
+            return resp
+
+        with patch("app.features.zenodo.services.requests") as requests_mock:
+            requests_mock.post.side_effect = [
+                _resp(201, {"id": 10}),
+                _resp(201, {"id": 1}),
+                _resp(202, {"state": "done"}),
+            ]
+            requests_mock.get.return_value = _resp(200, {"id": 10, "doi": "10.5281/fakenodo.10"})
+            result = service.upload_dataset(form=form, current_user=owner)
+
+        assert result["status"] == "ok"
+        assert result["code"] == 200
+        assert result["synchronization"] == {
+            "status": "synchronized",
+            "deposition_id": 10,
+            "doi": "10.5281/fakenodo.10",
+        }
+        stored = DataSet.query.filter_by(user_id=owner.id).first()
+        assert stored.ds_meta_data.deposition_id == 10
+        assert stored.ds_meta_data.dataset_doi == "10.5281/fakenodo.10"
+        assert not os.path.isdir(owner.temp_folder())

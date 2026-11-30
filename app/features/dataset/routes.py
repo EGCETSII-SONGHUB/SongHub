@@ -5,6 +5,7 @@ import uuid
 
 from flask import (
     abort,
+    flash,
     jsonify,
     make_response,
     redirect,
@@ -15,6 +16,7 @@ from flask import (
 )
 from flask_login import current_user, login_required
 
+from app import db
 from app.features.dataset import dataset_bp
 from app.features.dataset.forms import DataSetForm
 from app.features.dataset.services import (
@@ -62,11 +64,17 @@ def upload_dataset():
                 current_user,
                 extra_authors=_extract_extra_authors(request.form),
             )
-            result = {"message": "Song dataset created locally", "code": 201}
+            result = {"message": "Song dataset created locally", "code": 201, "dataset_id": dataset.id}
             try:
                 result["synchronization"] = ZenodoService().synchronize_dataset(dataset)
             except Exception:
+                db.session.rollback()
                 result["message"] = "Song dataset saved locally; Zenodo synchronization is pending"
+                flash(
+                    "Song dataset saved locally under Unsynchronized datasets. "
+                    "It will appear publicly in Explore once synchronized with Zenodo/Fakenodo.",
+                    "warning",
+                )
             temp_path = current_user.temp_folder()
             if os.path.isdir(temp_path):
                 shutil.rmtree(temp_path)
@@ -78,7 +86,18 @@ def upload_dataset():
         return jsonify({"message": form.errors}), 400
 
     result = dataset_service.upload_dataset(form=form, current_user=current_user)
-    return jsonify({"message": result["message"]}), result["code"]
+    if result.get("status") == "partial":
+        flash(
+            "UVL dataset saved locally under Unsynchronized datasets. "
+            "It will appear publicly in Explore once synchronized with Zenodo/Fakenodo.",
+            "warning",
+        )
+    payload = {"message": result["message"]}
+    if "dataset_id" in result:
+        payload["dataset_id"] = result["dataset_id"]
+    if "synchronization" in result:
+        payload["synchronization"] = result["synchronization"]
+    return jsonify(payload), result["code"]
 
 
 @dataset_bp.route("/dataset/list", methods=["GET", "POST"])
@@ -171,3 +190,38 @@ def get_unsynchronized_dataset(dataset_id):
         abort(404)
 
     return render_template("dataset/view_dataset.html", dataset=dataset)
+
+
+def _wants_json_response() -> bool:
+    if request.is_json:
+        return True
+    best = request.accept_mimetypes.best_match(["application/json", "text/html"])
+    return (
+        best == "application/json"
+        and request.accept_mimetypes["application/json"] > request.accept_mimetypes["text/html"]
+    )
+
+
+@dataset_bp.route("/dataset/<int:dataset_id>/synchronize", methods=["POST"])
+@login_required
+def synchronize_unsynchronized_dataset(dataset_id):
+    dataset = dataset_service.get_unsynchronized_dataset(current_user.id, dataset_id)
+    if not dataset:
+        abort(404)
+
+    from app.features.zenodo.services import ZenodoService
+
+    try:
+        sync_result = ZenodoService().synchronize_dataset(dataset)
+    except Exception as exc:
+        db.session.rollback()
+        if _wants_json_response():
+            return jsonify({"message": str(exc)}), 502
+        flash(f"Could not synchronize dataset with Zenodo/Fakenodo: {exc}", "danger")
+        return redirect(url_for("dataset.list_dataset"))
+
+    if _wants_json_response():
+        return jsonify(sync_result), 200
+
+    flash("Dataset synchronized with Zenodo/Fakenodo.", "success")
+    return redirect(url_for("dataset.subdomain_index", doi=dataset.ds_meta_data.dataset_doi))
