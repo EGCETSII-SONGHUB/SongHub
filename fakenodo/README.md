@@ -15,3 +15,11 @@ pip install -r requirements.txt
 pip install pytest
 python -m pytest tests -v
 ```
+
+## Deploying on Render
+
+Deploy as a separate **Docker Web Service** with:
+
+- **Dockerfile Path**: `docker/images/Dockerfile.fakenodo`
+- **Health Check Path**: `/health`
+- Then configure `ZENODO_API_URL=https://<fakenodo-service>.onrender.com/api/deposit/depositions` in SongHub's Render environment variables.
