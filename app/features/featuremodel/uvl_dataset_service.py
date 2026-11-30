@@ -4,6 +4,7 @@ import shutil
 
 from app.features.dataset.models import UVLDataset
 from app.features.dataset.repositories import AuthorRepository, DataSetRepository, DSMetaDataRepository
+from app.features.dataset.storage import dataset_directory
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
 
@@ -61,12 +62,7 @@ class UVLDatasetService:
             raise
 
     def move_files(self, dataset: UVLDataset, current_user) -> None:
-        destination = os.path.join(
-            os.getenv("WORKING_DIR", ""),
-            "uploads",
-            f"user_{current_user.id}",
-            f"dataset_{dataset.id}",
-        )
+        destination = dataset_directory(current_user.id, dataset.id)
         os.makedirs(destination, exist_ok=True)
         for model in dataset.feature_models:
             shutil.move(
