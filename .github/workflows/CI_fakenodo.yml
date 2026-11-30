@@ -5,11 +5,15 @@ on:
     branches: [main, trunk]
     paths:
       - "fakenodo/**"
+      - "docker/images/Dockerfile.fakenodo"
+      - ".github/workflows/CI_fakenodo.yml"
 
   push:
     branches: [main, trunk]
     paths:
       - "fakenodo/**"
+      - "docker/images/Dockerfile.fakenodo"
+      - ".github/workflows/CI_fakenodo.yml"
 
 jobs:
   test-fakenodo:
