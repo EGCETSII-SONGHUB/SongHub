@@ -17,6 +17,7 @@ from app.features.dataset.repositories import (
     DSMetaDataRepository,
     DSViewRecordRepository,
 )
+from app.features.dataset.storage import dataset_directory
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,7 @@ class DataSetService(BaseService):
         belongs in a request handler.
         """
         # ── Persist locally ─────────────────────────────────────────────
+        dataset = None
         try:
             from app.features.featuremodel.uvl_dataset_service import UVLDatasetService
 
@@ -99,6 +101,11 @@ class DataSetService(BaseService):
             logger.info("Created dataset: %s", dataset)
             uvl_service.move_files(dataset, current_user)
         except Exception as exc:
+            if dataset is not None:
+                try:
+                    dataset.delete()
+                except Exception:
+                    self.repository.session.rollback()
             logger.exception("Exception while creating dataset locally: %s", exc)
             return {"status": "error", "code": 400, "message": str(exc)}
 
@@ -140,8 +147,7 @@ class DataSetService(BaseService):
         import tempfile
         from zipfile import ZipFile
 
-        working_dir = os.getenv("WORKING_DIR", "")
-        source_dir = os.path.join(working_dir, "uploads", f"user_{dataset.user_id}", f"dataset_{dataset.id}")
+        source_dir = dataset_directory(dataset.user_id, dataset.id)
         tmp_dir = tempfile.mkdtemp()
         zip_name = f"dataset_{dataset.id}.zip"
         zip_path = os.path.join(tmp_dir, zip_name)
