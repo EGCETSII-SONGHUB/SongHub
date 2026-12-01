@@ -1,4 +1,4 @@
-from flask import render_template, flash, make_response, redirect, session, url_for
+from flask import flash, make_response, redirect, render_template, session, url_for
 from flask_login import current_user, login_required
 
 from app.features.twofactor import twofactor_bp
@@ -13,11 +13,14 @@ SETUP_SESSION_KEY = "twofactor_setup"
 def index():
     return render_template("twofactor/index.html")
 
+
 @twofactor_bp.app_context_processor
 def inject_two_factor_status():
     def two_factor_enabled():
         return current_user.is_authenticated and two_factor_service.is_enabled(current_user)
+
     return {"two_factor_enabled": two_factor_enabled}
+
 
 def _pending_secret() -> str:
     pending = session.get(SETUP_SESSION_KEY)
@@ -26,6 +29,7 @@ def _pending_secret() -> str:
     secret = two_factor_service.generate_secret()
     session[SETUP_SESSION_KEY] = {"user_id": current_user.id, "secret": secret}
     return secret
+
 
 @twofactor_bp.route("/2fa/setup", methods=["GET", "POST"])
 @login_required
@@ -54,6 +58,7 @@ def setup():
         secret=secret,
         qr_base64=two_factor_service.get_qr_code_base64(provisioning_uri),
     )
+
 
 @twofactor_bp.route("/2fa/disable", methods=["GET", "POST"])
 @login_required
