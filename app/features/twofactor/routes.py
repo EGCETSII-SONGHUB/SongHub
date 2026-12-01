@@ -48,7 +48,7 @@ def setup():
             response = make_response(html)
             response.headers["Cache-Control"] = "no-store"
             return response
-    flash("That code is not valid. Check your authenticator app and try again.", "danger")
+        flash("That code is not valid. Check your authenticator app and try again.", "danger")
 
     provisioning_uri = two_factor_service.get_provisioning_uri(current_user, secret)
     return render_template(
