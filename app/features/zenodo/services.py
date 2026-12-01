@@ -1,5 +1,6 @@
 import logging
 import os
+from urllib.parse import urlparse
 
 import requests
 from dotenv import load_dotenv
@@ -28,8 +29,35 @@ class ZenodoService(BaseService):
         else:
             default_url = "https://sandbox.zenodo.org/api/deposit/depositions"
 
-        url = os.getenv("ZENODO_API_URL") or default_url
-        return url.strip().rstrip("/")
+        url = (os.getenv("ZENODO_API_URL") or default_url).strip().rstrip("/")
+        parsed = urlparse(url)
+        if parsed.scheme and parsed.netloc and not parsed.path.strip("/"):
+            url = f"{url}/api/deposit/depositions"
+        return url
+
+    @staticmethod
+    def _response_error_details(response, fallback_url: str = "") -> str:
+        try:
+            return str(response.json())
+        except ValueError:
+            text = (getattr(response, "text", None) or "").strip()
+            if not text:
+                raw = getattr(response, "content", b"") or b""
+                if isinstance(raw, (bytes, bytearray)):
+                    text = raw.decode("utf-8", errors="replace").strip()
+                else:
+                    text = str(raw)
+            snippet = " ".join(text.split())[:200] or "<empty response body>"
+            target = getattr(response, "url", None) or fallback_url
+            return f"HTTP {getattr(response, 'status_code', '?')} ({target}): {snippet}"
+
+    @classmethod
+    def _parse_json(cls, response, action: str, fallback_url: str = "") -> dict | list:
+        try:
+            return response.json()
+        except ValueError as exc:
+            details = cls._response_error_details(response, fallback_url=fallback_url)
+            raise Exception(f"Invalid JSON response while trying to {action}: {details}") from exc
 
     def get_zenodo_access_token(self):
         return os.getenv("ZENODO_ACCESS_TOKEN") or None
@@ -159,8 +187,9 @@ class ZenodoService(BaseService):
         """
         response = requests.get(self.ZENODO_API_URL, params=self.params, headers=self.headers)
         if response.status_code != 200:
-            raise Exception("Failed to get depositions")
-        return response.json()
+            details = self._response_error_details(response, fallback_url=self.ZENODO_API_URL)
+            raise Exception(f"Failed to get depositions: {details}")
+        return self._parse_json(response, "get depositions", fallback_url=self.ZENODO_API_URL)
 
     def build_metadata_payload(self, dataset: DataSet) -> dict:
         """Build the Zenodo/Fakenodo metadata envelope for a dataset."""
@@ -207,9 +236,9 @@ class ZenodoService(BaseService):
 
         response = requests.post(self.ZENODO_API_URL, params=self.params, json=data, headers=self.headers)
         if response.status_code != 201:
-            error_message = f"Failed to create deposition. Error details: {response.json()}"
-            raise Exception(error_message)
-        return response.json()
+            details = self._response_error_details(response, fallback_url=self.ZENODO_API_URL)
+            raise Exception(f"Failed to create deposition. Error details: {details}")
+        return self._parse_json(response, "create deposition", fallback_url=self.ZENODO_API_URL)
 
     @staticmethod
     def _dataset_keyword(dataset: DataSet) -> str:
@@ -250,9 +279,9 @@ class ZenodoService(BaseService):
         with open(file_path, "rb") as file:
             response = requests.post(publish_url, params=self.params, data=data, files={"file": file})
         if response.status_code != 201:
-            error_message = f"Failed to upload files. Error details: {response.json()}"
-            raise Exception(error_message)
-        return response.json()
+            details = self._response_error_details(response, fallback_url=publish_url)
+            raise Exception(f"Failed to upload files. Error details: {details}")
+        return self._parse_json(response, "upload files", fallback_url=publish_url)
 
     def synchronize_dataset(self, dataset: DataSet) -> dict:
         """Create, upload and publish any dataset implementation.
@@ -303,17 +332,19 @@ class ZenodoService(BaseService):
             raise ValueError("Dataset has no deposition_id")
         old_doi = dataset.ds_meta_data.dataset_doi
 
+        newversion_url = f"{self.ZENODO_API_URL}/{old_deposition_id}/actions/newversion"
         response = requests.post(
-            f"{self.ZENODO_API_URL}/{old_deposition_id}/actions/newversion",
+            newversion_url,
             params=self.params,
             json=self.build_metadata_payload(dataset),
             headers=self.headers,
             timeout=15,
         )
         if response.status_code not in (200, 201, 202):
-            raise Exception(f"Failed to create new version: {response.status_code}")
+            details = self._response_error_details(response, fallback_url=newversion_url)
+            raise Exception(f"Failed to create new version: {response.status_code} ({details})")
 
-        body = response.json() or {}
+        body = self._parse_json(response, "create new version", fallback_url=newversion_url) or {}
         latest_draft = ((body.get("links") or {}).get("latest_draft") or "").rstrip("/")
         tail = latest_draft.rsplit("/", 1)[-1] if latest_draft else ""
         new_deposition_id = int(tail) if tail.isdigit() else body["id"]
@@ -367,8 +398,9 @@ class ZenodoService(BaseService):
         publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/actions/publish"
         response = requests.post(publish_url, params=self.params, headers=self.headers)
         if response.status_code != 202:
-            raise Exception("Failed to publish deposition")
-        return response.json()
+            details = self._response_error_details(response, fallback_url=publish_url)
+            raise Exception(f"Failed to publish deposition: {details}")
+        return self._parse_json(response, "publish deposition", fallback_url=publish_url)
 
     def get_deposition(self, deposition_id: int) -> dict:
         """
@@ -383,8 +415,9 @@ class ZenodoService(BaseService):
         deposition_url = f"{self.ZENODO_API_URL}/{deposition_id}"
         response = requests.get(deposition_url, params=self.params, headers=self.headers)
         if response.status_code != 200:
-            raise Exception("Failed to get deposition")
-        return response.json()
+            details = self._response_error_details(response, fallback_url=deposition_url)
+            raise Exception(f"Failed to get deposition: {details}")
+        return self._parse_json(response, "get deposition", fallback_url=deposition_url)
 
     def get_doi(self, deposition_id: int) -> str:
         """

@@ -1,6 +1,7 @@
 import os
 from datetime import datetime
 from enum import Enum
+from urllib.parse import urlparse
 
 from flask import has_request_context, request
 from sqlalchemy import Enum as SQLAlchemyEnum
@@ -106,6 +107,9 @@ class BaseDataset(db.Model):
             if "zenodo.org" in api_url:
                 return f"https://zenodo.org/{live_segment}/{self.ds_meta_data.deposition_id}"
             public_url = api_url.replace("fakenodo:5000", "localhost:5001")
+            parsed = urlparse(public_url)
+            if parsed.scheme and parsed.netloc and not parsed.path.strip("/"):
+                public_url = f"{public_url}/api/deposit/depositions"
             return f"{public_url}/{self.ds_meta_data.deposition_id}"
         if env_aware_default and os.getenv("FLASK_ENV", "development") != "production":
             return f"https://sandbox.zenodo.org/records/{self.ds_meta_data.deposition_id}"
