@@ -1,0 +1,42 @@
+{% extends "base_template.html" %}
+
+{% block title %}Two-factor authentication{% endblock %}
+
+{% block content %}
+<div class="sh-auth-wrapper">
+    <div class="card sh-auth-card">
+        <div class="card-body p-4 p-sm-5">
+            <div class="mb-4">
+                <h1 class="h2 mb-1"><b>Two-factor authentication</b></h1>
+                <p class="text-muted small mb-0">
+                    Enter the 6-digit code from your authenticator app, or one of your recovery codes.
+                </p>
+            </div>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+            <div class="alert alert-{{ category }} py-2 px-3 small" role="alert">{{ message }}</div>
+            {% endfor %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('twofactor.verify_login') }}" novalidate>
+                {{ form.hidden_tag() }}
+                <div class="mb-3">
+                    {{ form.code.label(class="form-label") }}
+                    {{ form.code(class="form-control", autocomplete="one-time-code", autofocus=true,
+                    placeholder="123456") }}
+                    {% for error in form.code.errors %}
+                    <span class="text-danger small">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="d-grid mb-3">
+                    <button type="submit" class="btn btn-primary">Verify</button>
+                </div>
+                <div class="text-center small text-muted pt-2 border-top">
+                    <a href="{{ url_for('auth.login') }}">Back to login</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
