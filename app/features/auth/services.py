@@ -21,9 +21,16 @@ class AuthenticationService(BaseService):
         super().__init__(UserRepository())
         self.user_profile_repository = UserProfileRepository()
 
-    def login(self, email, password, remember=True):
+    def authenticate(self, email, password):
+        """Devuelve el usuario si email y contraseña son correctos, sin iniciar sesión."""
         user = self.repository.get_by_email(email)
         if user is not None and user.check_password(password):
+            return user
+        return None
+
+    def login(self, email, password, remember=True):
+        user = self.authenticate(email, password)
+        if user is not None:
             login_user(user, remember=remember)
             return True
         return False
