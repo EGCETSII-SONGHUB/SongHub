@@ -5,6 +5,8 @@ going through the HTTP layer. Use the ``test_app`` fixture (provides an app
 context + reset DB) from splent_framework.
 """
 
+import secrets
+
 import pyotp
 import pytest
 
@@ -18,7 +20,7 @@ pytestmark = pytest.mark.service
 
 @pytest.fixture
 def user(test_app, clean_database):
-    user = User(email="service2fa@example.com", password="1234")
+    user = User(email="service2fa@example.com", password=secrets.token_urlsafe(12))
     db.session.add(user)
     db.session.commit()
     return user

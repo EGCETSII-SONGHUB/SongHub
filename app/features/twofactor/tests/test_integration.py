@@ -5,6 +5,7 @@ fixture from splent_framework rebuilds a clean DB per test for full isolation.
 """
 
 import re
+import secrets
 
 import pyotp
 import pytest
@@ -20,7 +21,7 @@ def test_twofactor_index_responds(test_client):
 # --- Helpers --------------------------------------------------------------
 
 EMAIL = "login2fa@example.com"
-PASSWORD = "login2fapass"
+PASSWORD = secrets.token_urlsafe(12)
 
 
 def _signup(test_client):

@@ -5,8 +5,10 @@ service orchestration, no HTTP. Use the ``test_app`` fixture from
 splent_framework for the app context and a fresh DB.
 """
 
+import secrets
 from datetime import datetime, timezone
 
+import pyotp
 import pytest
 
 from app import db
@@ -18,7 +20,7 @@ pytestmark = pytest.mark.repository
 
 @pytest.fixture
 def user(test_app, clean_database):
-    user = User(email="repo2fa@example.com", password="1234")
+    user = User(email="repo2fa@example.com", password=secrets.token_urlsafe(12))
     db.session.add(user)
     db.session.commit()
     return user
@@ -26,8 +28,9 @@ def user(test_app, clean_database):
 
 def test_get_by_user_id_returns_config(user):
     repository = TwoFactorConfigRepository()
-    repository.create(user_id=user.id, secret="JBSWY3DPEHPK3PXP", enabled=True)
-    assert repository.get_by_user_id(user.id).secret == "JBSWY3DPEHPK3PXP"
+    secret = pyotp.random_base32()
+    repository.create(user_id=user.id, secret=secret, enabled=True)
+    assert repository.get_by_user_id(user.id).secret == secret
 
 
 def test_get_by_user_id_returns_none_without_config(user):
