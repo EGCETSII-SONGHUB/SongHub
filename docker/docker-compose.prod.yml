@@ -2,7 +2,7 @@ services:
 
   web:
     container_name: web_app_container
-    image: <your_dockerhub_name>/uvlhub:latest
+    image: kinturbo6/songhub:latest
     env_file:
       - ../.env
     # Not published to the host: nginx is the only thing that talks to the app,
