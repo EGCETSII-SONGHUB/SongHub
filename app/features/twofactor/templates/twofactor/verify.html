@@ -13,12 +13,6 @@
                 </p>
             </div>
 
-            {% with messages = get_flashed_messages(with_categories=true) %}
-            {% for category, message in messages %}
-            <div class="alert alert-{{ category }} py-2 px-3 small" role="alert">{{ message }}</div>
-            {% endfor %}
-            {% endwith %}
-
             <form method="POST" action="{{ url_for('twofactor.verify_login') }}" novalidate>
                 {{ form.hidden_tag() }}
                 <div class="mb-3">
