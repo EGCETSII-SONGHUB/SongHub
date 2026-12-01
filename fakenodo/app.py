@@ -1,11 +1,22 @@
-from flask import Flask
+from flask import Flask, request
+from werkzeug.exceptions import HTTPException
+
 from fakenodo.repository import init_db
 from fakenodo.service import DepositionService
-from flask import request
 
 app = Flask(__name__)
 
 init_db()
+
+
+@app.errorhandler(HTTPException)
+def handle_http_exception(exc: HTTPException):
+    return {"error": exc.description, "status": exc.code}, exc.code
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_exception(exc: Exception):
+    return {"error": str(exc), "status": 500}, 500
 
 
 @app.get("/health")
@@ -15,7 +26,8 @@ def health():
 
 @app.post("/api/deposit/depositions")
 def create_deposit():
-    metadata = request.json.get("metadata", {})
+    payload = request.get_json(silent=True) or {}
+    metadata = payload.get("metadata", {})
 
     return DepositionService.create_new_deposition(metadata), 201
 
