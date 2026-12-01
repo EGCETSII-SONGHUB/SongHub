@@ -155,7 +155,7 @@ nav.navbar.navbar-bg {
     pointer-events: none;
 }
 
-.rounded-search {
+.form-control.rounded-search {
     border: 1px solid var(--sh-border);
     border-radius: 999px;
     background-color: var(--sh-surface-subtle);
@@ -166,7 +166,7 @@ nav.navbar.navbar-bg {
     transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
-.rounded-search:focus {
+.form-control.rounded-search:focus {
     background-color: var(--sh-surface);
     border-color: var(--sh-primary);
     box-shadow: 0 0 0 3px var(--sh-primary-soft);
