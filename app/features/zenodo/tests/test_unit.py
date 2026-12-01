@@ -5,6 +5,8 @@ it wires the access token into the request parameters. No HTTP is performed:
 these tests only exercise configuration logic.
 """
 
+from types import SimpleNamespace
+
 import pytest
 
 from app.features.zenodo.services import ZenodoService
@@ -75,3 +77,34 @@ def test_blank_access_token_normalizes_to_none(monkeypatch):
 def test_explicit_api_url_strips_trailing_slashes(monkeypatch):
     service = _service(monkeypatch, ZENODO_API_URL="http://localhost:5000/fakenodo/api/deposit/depositions///")
     assert service.ZENODO_API_URL == "http://localhost:5000/fakenodo/api/deposit/depositions"
+
+
+def test_bare_host_api_url_appends_depositions_path(monkeypatch):
+    service = _service(monkeypatch, ZENODO_API_URL="https://songhub-fakenodo.onrender.com/")
+    assert service.ZENODO_API_URL == "https://songhub-fakenodo.onrender.com/api/deposit/depositions"
+
+
+def test_response_error_details_and_parse_json_handle_non_json_responses():
+    def _bad_json():
+        raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+    html_response = SimpleNamespace(
+        status_code=502,
+        url="https://songhub-fakenodo.onrender.com/api/deposit/depositions",
+        text="<html><body>Bad Gateway</body></html>",
+        content=b"",
+        json=_bad_json,
+    )
+    details = ZenodoService._response_error_details(html_response)
+    assert "HTTP 502" in details
+    assert "Bad Gateway" in details
+
+    empty_response = SimpleNamespace(
+        status_code=200,
+        url="https://songhub-fakenodo.onrender.com/api/deposit/depositions",
+        text="",
+        content=b"",
+        json=_bad_json,
+    )
+    with pytest.raises(Exception, match="Invalid JSON response while trying to create deposition"):
+        ZenodoService._parse_json(empty_response, "create deposition")
