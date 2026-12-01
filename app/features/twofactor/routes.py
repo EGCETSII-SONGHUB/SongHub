@@ -1,11 +1,13 @@
 from flask import flash, make_response, redirect, render_template, session, url_for
-from flask_login import current_user, login_required
+from flask_login import current_user, login_required, login_user
 
+from app.features.auth.repositories import UserRepository
 from app.features.twofactor import twofactor_bp
-from app.features.twofactor.forms import TwoFactorCodeForm
-from app.features.twofactor.services import TwoFactorService
+from app.features.twofactor.forms import TwoFactorCodeForm, TwoFactorLoginForm
+from app.features.twofactor.services import LOGIN_SESSION_KEY, TwoFactorService
 
 two_factor_service = TwoFactorService()
+user_repository = UserRepository()
 SETUP_SESSION_KEY = "twofactor_setup"
 
 
@@ -75,3 +77,25 @@ def disable():
         flash("That code is not valid. Check your authenticator app and try again.", "danger")
 
     return render_template("twofactor/disable.html", form=form)
+
+
+@twofactor_bp.route("/2fa/verify", methods=["GET", "POST"])
+def verify_login():
+    if current_user.is_authenticated:
+        return redirect(url_for("public.index"))
+
+    pending = session.get(LOGIN_SESSION_KEY)
+    user = user_repository.get_user(pending["user_id"]) if pending else None
+    if user is None:
+        session.pop(LOGIN_SESSION_KEY, None)
+        return redirect(url_for("auth.login"))
+
+    form = TwoFactorLoginForm()
+    if form.validate_on_submit():
+        if two_factor_service.verify_login_code(user, form.code.data):
+            session.pop(LOGIN_SESSION_KEY, None)
+            login_user(user, remember=pending.get("remember", False))
+            return redirect(url_for("public.index"))
+        flash("That code is not valid. Try again or use one of your recovery codes.", "danger")
+
+    return render_template("twofactor/verify.html", form=form)

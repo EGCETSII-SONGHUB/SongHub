@@ -12,6 +12,7 @@ from app.features.twofactor.repositories import RecoveryCodeRepository, TwoFacto
 
 ISSUER_NAME = "SongHub"
 RECOVERY_CODES_COUNT = 10
+LOGIN_SESSION_KEY = "twofactor_login"
 
 
 class TwoFactorService(BaseService):
