@@ -46,9 +46,11 @@ class SongDatasetSeeder(BaseSeeder):
         load_dotenv()
         user = User.query.filter_by(email="songhub@example.com").first()
         if not user:
-            user = User(email="songhub@example.com", password="1234")
+            user = User(email="songhub@example.com", password="1234", email_verified=True)
             db.session.add(user)
             db.session.flush()
+        elif not user.email_verified:
+            user.email_verified = True
         if user.profile is None:
             profile = UserProfile(
                 user_id=user.id,
