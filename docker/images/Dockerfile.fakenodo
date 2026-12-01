@@ -6,7 +6,8 @@ ENV PYTHONPATH=/app
 COPY fakenodo/requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt \
-    && mkdir -p /data
+    && mkdir -p /data \
+    && chmod -R 0777 /data
 
 COPY fakenodo/ ./fakenodo/
 
