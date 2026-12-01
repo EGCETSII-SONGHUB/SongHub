@@ -67,3 +67,12 @@ def test_create_deposition_with_empty_body_returns_json(client):
     resp = client.post("/api/deposit/depositions", data=b"", content_type="application/json")
     assert resp.status_code == 201
     assert isinstance(resp.get_json()["id"], int)
+
+
+def test_get_db_path_falls_back_to_tempdir_when_data_dir_unwritable(monkeypatch):
+    import fakenodo.database as db_module
+
+    monkeypatch.delenv("FAKENODO_DB_PATH", raising=False)
+    monkeypatch.setattr(db_module, "_can_create_or_write", lambda _path: False)
+
+    assert db_module.get_db_path() == os.path.join(tempfile.gettempdir(), "fakenodo.db")
