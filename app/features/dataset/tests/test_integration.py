@@ -176,6 +176,7 @@ def test_unverified_user_sees_resend_banner_and_cannot_upload_dataset(test_clien
 
     upload = test_client.post("/dataset/upload", data={"title": "Blocked", "desc": "Blocked"})
     assert upload.status_code == 403
+    assert upload.get_json()["message"] == "Verify your email address before uploading datasets."
 
     api_upload = test_client.post("/api/v1/datasets/", json={})
     assert api_upload.status_code == 403
@@ -199,6 +200,7 @@ def test_unverified_user_cannot_upload_temporary_dataset_files(test_client):
         content_type="multipart/form-data",
     )
     assert upload.status_code == 403
+    assert upload.get_json()["message"] == "Verify your email address before uploading datasets."
 
 
 def test_temp_file_upload_rejects_anything_that_is_not_uvl(test_client, monkeypatch, tmp_path):

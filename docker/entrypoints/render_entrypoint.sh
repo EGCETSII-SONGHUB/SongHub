@@ -57,6 +57,9 @@ else
     flask db upgrade
 fi
 
+# Ensure verified default demo accounts exist without duplicating data across restarts
+python -c "from app import app; from app.features.auth.seeders import ensure_default_users; app.app_context().push(); ensure_default_users()"
+
 # Start the application using Gunicorn, binding it to port 80
 # Set the logging level to info and the timeout to 3600 seconds
 exec gunicorn --bind 0.0.0.0:80 app:app --log-level info --timeout 3600

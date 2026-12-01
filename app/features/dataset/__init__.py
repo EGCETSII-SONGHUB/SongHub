@@ -1,4 +1,4 @@
-from flask import Flask, abort, jsonify, request
+from flask import Flask, jsonify, request
 from flask_login import current_user
 from flask_restful import Api
 from splent_framework.assets.asset_registry import register_asset
@@ -31,6 +31,4 @@ def init_feature(app: Flask) -> None:
             and request.method in {"POST", "PUT", "PATCH"}
             and (is_upload or is_dataset_api_write)
         ):
-            if request.path.startswith("/api/"):
-                return jsonify({"message": "Verify your email address before uploading datasets."}), 403
-            abort(403)
+            return jsonify({"message": "Verify your email address before uploading datasets."}), 403

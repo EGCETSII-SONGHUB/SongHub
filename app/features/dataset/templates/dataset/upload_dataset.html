@@ -430,10 +430,14 @@
 
                                     });
 
-                                    this.on('error', function (file, response) {
+                                    this.on('error', function (file, response, xhr) {
                                         console.error("Error uploading file: ", response);
                                         let alert = document.createElement('p');
-                                        alert.textContent = 'UVL not valid: ' + file.name;
+                                        if (xhr && xhr.status === 403 && response && response.message) {
+                                            alert.textContent = response.message;
+                                        } else {
+                                            alert.textContent = 'UVL not valid: ' + file.name;
+                                        }
                                         alerts.appendChild(alert);
                                         alerts.style.display = 'block';
                                     });
