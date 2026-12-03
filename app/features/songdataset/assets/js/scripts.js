@@ -1,3 +1,21 @@
+// Shared by the CSV Dropzone, the ZIP import and the GitHub import (#182).
+window.songApplyValidatedCsv = function (response) {
+    const filenameField = document.getElementById('song_temp_filename');
+    const fileInput = document.getElementById('song_file_input');
+    const preview = document.getElementById('song-dropzone-preview');
+    if (filenameField) filenameField.value = response.filename || '';
+    if (fileInput) fileInput.removeAttribute('required');
+    if (preview) {
+        const summary = response.summary || {};
+        const avgStreams = Math.round(Number(summary.average_streams || summary.average_stream || 0));
+        document.getElementById('song-preview-filename').textContent = response.filename || '';
+        document.getElementById('song-preview-rows').textContent = String(response.rows || 0);
+        document.getElementById('song-preview-artists').textContent = String(summary.number_of_artists || 0);
+        document.getElementById('song-preview-streams').textContent = avgStreams.toLocaleString();
+        preview.style.display = 'block';
+    }
+};
+
 if (document.getElementById('songUploadDropzone') && typeof Dropzone !== 'undefined') {
     Dropzone.options.songUploadDropzone = {
         url: '/songdataset/file/upload',
@@ -25,11 +43,9 @@ if (document.getElementById('songUploadDropzone') && typeof Dropzone !== 'undefi
                 alerts.style.display = 'none';
             };
 
-            this.on('addedfile', function () {
+            this.on('success', function (file, response) {
                 hideError();
-                if (this.files.length > 1) {
-                    this.removeFile(this.files[0]);
-                }
+                window.songApplyValidatedCsv(response);
             });
 
             this.on('success', function (file, response) {
@@ -109,3 +125,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+
+// ----#182 ZIP import (MR) ------------------------------------------------
+
+
+
+// ---#182 GitHub import (AV) ---------------------------------------------
