@@ -66,6 +66,38 @@ class SongDatasetService(BaseService):
             "summary": summary,
         }
 
+    def _finish_temp_csv(self, target: str, safe_name: str) -> dict:
+        try:
+            result = self.validate_file(target)
+            summary = self.summarize_file(target)
+        except (OSError, SongCSVValidationError, UnicodeDecodeError, csv.Error) as exc:
+            if os.path.exists(target):
+                os.remove(target)
+            return {"status": "error", "code": 400, "message": str(exc)}
+        return {
+            "status": "ok",
+            "code": 200,
+            "message": "Song CSV uploaded and validated successfully",
+            "filename": safe_name,
+            "rows": result.rows,
+            "summary": summary,
+        }
+
+    def save_temp_csv_bytes(self, filename: str, data: bytes, current_user) -> dict:
+        """Store CSV bytes produced by an importer and validate them like a normal upload."""
+        safe_name = os.path.basename((filename or "").strip())
+        if not safe_name.lower().endswith(".csv"):
+            return {"status": "error", "code": 400, "message": "No valid CSV file"}
+        folder = current_user.temp_folder()
+        os.makedirs(folder, exist_ok=True)
+        target = os.path.join(folder, safe_name)
+        try:
+            with open(target, "wb") as stream:
+                stream.write(data)
+        except OSError as exc:
+            return {"status": "error", "code": 400, "message": str(exc)}
+        return self._finish_temp_csv(target, safe_name)
+
     def delete_temp_csv(self, filename: str, current_user) -> dict:
         safe_name = os.path.basename((filename or "").strip())
         if not safe_name:
