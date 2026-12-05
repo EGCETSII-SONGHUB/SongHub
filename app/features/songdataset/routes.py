@@ -9,9 +9,11 @@ from app import db
 from app.features.dataset.services import DSDownloadRecordService
 from app.features.songdataset import songdataset_bp
 from app.features.songdataset.forms import SongDatasetEditForm, SongDatasetForm
+from app.features.songdataset.importers import SongImportError
 from app.features.songdataset.models import SongDataset, SongFile
 from app.features.songdataset.services import SongDatasetService
 from app.features.songdataset.validation import SongCSVValidationError
+from app.features.songdataset.zip_import import extract_single_csv
 
 song_dataset_service = SongDatasetService()
 
@@ -63,6 +65,17 @@ def delete_file():
     result = song_dataset_service.delete_temp_csv(filename, current_user)
     payload = {key: result[key] for key in ("message", "error") if key in result}
     return jsonify(payload), result["code"]
+
+
+@songdataset_bp.route("/songdataset/import/zip", methods=["POST"])
+@login_required
+def import_zip():
+    try:
+        name, data = extract_single_csv(request.files.get("file"))
+    except SongImportError as exc:
+        return jsonify({"message": str(exc)}), 400
+    result = song_dataset_service.save_temp_csv_bytes(name, data, current_user)
+    return jsonify({key: value for key, value in result.items() if key != "status"}), result["code"]
 
 
 @songdataset_bp.route("/songdataset/upload", methods=["POST"])
