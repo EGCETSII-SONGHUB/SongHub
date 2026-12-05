@@ -153,7 +153,12 @@
                 <hr>
 
                 <div id="song-github-import">
-                    {# #182 GitHub import (AV) #}
+                    <p class="text-muted small mb-2">Paste the URL of a public <code>.csv</code> file on GitHub.</p>
+                    <div class="input-group">
+                        <input type="url" class="form-control" id="song_github_url"
+                               placeholder="https://github.com/owner/repo/blob/main/songs.csv">
+                        <button type="button" class="btn btn-outline-primary" id="song-github-import-btn">Import from GitHub</button>
+                    </div>
                 </div>
 
                 <div class="alert alert-danger mt-3" id="song-import-alerts" style="display: none" role="alert"></div>
