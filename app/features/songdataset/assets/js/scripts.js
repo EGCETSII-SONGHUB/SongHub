@@ -127,8 +127,50 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 
-// ----#182 ZIP import (MR) ------------------------------------------------
+document.addEventListener('DOMContentLoaded', () => {
+    const zipButton = document.getElementById('song-zip-import-btn');
+    const zipInput = document.getElementById('song_zip_input');
+    const importAlerts = document.getElementById('song-import-alerts');
+    if (!zipButton || !zipInput) return;
 
+    const showZipError = (msg) => {
+        if (!importAlerts) return;
+        importAlerts.textContent = msg;
+        importAlerts.style.display = 'block';
+    };
+
+    const hideZipError = () => {
+        if (!importAlerts) return;
+        importAlerts.textContent = '';
+        importAlerts.style.display = 'none';
+    };
+
+    zipButton.addEventListener('click', async () => {
+        const file = zipInput.files[0];
+        if (!file) {
+            showZipError('Choose a .zip file first');
+            return;
+        }
+        const formData = new FormData();
+        formData.append('file', file);
+        zipButton.disabled = true;
+        hideZipError();
+        try {
+            const response = await fetch('/songdataset/import/zip', {method: 'POST', body: formData});
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                showZipError(data.message || 'Could not import the ZIP file');
+                return;
+            }
+            window.songApplyValidatedCsv(data);
+            zipInput.value = '';
+        } catch (error) {
+            showZipError('Could not reach the server');
+        } finally {
+            zipButton.disabled = false;
+        }
+    });
+});
 
 
 // ---#182 GitHub import (AV) ---------------------------------------------
