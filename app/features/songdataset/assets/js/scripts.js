@@ -174,3 +174,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 // ---#182 GitHub import (AV) ---------------------------------------------
+document.addEventListener('DOMContentLoaded', () => {
+    const githubButton = document.getElementById('song-github-import-btn');
+    const githubInput = document.getElementById('song_github_url');
+    const importAlerts = document.getElementById('song-import-alerts');
+    if (!githubButton || !githubInput) return;
+
+    const showGithubError = (msg) => {
+        if (!importAlerts) return;
+        importAlerts.textContent = msg;
+        importAlerts.style.display = 'block';
+    };
+
+    const hideGithubError = () => {
+        if (!importAlerts) return;
+        importAlerts.textContent = '';
+        importAlerts.style.display = 'none';
+    };
+
+    githubButton.addEventListener('click', async () => {
+        const url = githubInput.value.trim();
+        if (!url) {
+            showGithubError('Paste a GitHub URL first');
+            return;
+        }
+        githubButton.disabled = true;
+        hideGithubError();
+        try {
+            const response = await fetch('/songdataset/import/github', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({url}),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                showGithubError(data.message || 'Could not import the CSV from GitHub');
+                return;
+            }
+            window.songApplyValidatedCsv(data);
+            githubInput.value = '';
+        } catch (error) {
+            showGithubError('Could not reach the server');
+        } finally {
+            githubButton.disabled = false;
+        }
+    });
+});
