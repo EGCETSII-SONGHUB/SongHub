@@ -143,7 +143,11 @@
             </div>
             <div class="card-body">
                 <div id="song-zip-import">
-                    {# #182 ZIP import (MR) #}
+                    <p class="text-muted small mb-2">Upload a <code>.zip</code> file that contains exactly one song CSV.</p>
+                    <div class="input-group">
+                        <input type="file" class="form-control" id="song_zip_input" accept=".zip,application/zip">
+                        <button type="button" class="btn btn-outline-primary" id="song-zip-import-btn">Import ZIP</button>
+                    </div>
                 </div>
 
                 <hr>
