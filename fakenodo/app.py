@@ -5,6 +5,7 @@ from fakenodo.repository import init_db
 from fakenodo.service import DepositionService
 
 app = Flask(__name__)
+app.json.ensure_ascii = False
 
 init_db()
 
