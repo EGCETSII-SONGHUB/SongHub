@@ -106,6 +106,9 @@ services:
   fakenodo:
     container_name: fakenodo_container
 
+    environment:
+      GUNICORN_ARGS: "--reload"
+
     build:
       context: ../
       dockerfile: docker/images/Dockerfile.fakenodo
