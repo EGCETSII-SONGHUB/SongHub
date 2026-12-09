@@ -128,6 +128,31 @@ def upload():
     return jsonify(payload), result["code"]
 
 
+@dataset_bp.route("/dataset/import/zip", methods=["POST"])
+@login_required
+def import_uvl_zip():
+    from app.features.featuremodel.uvl_import import UVLImportError, import_from_zip
+
+    try:
+        result = import_from_zip(request.files.get("file"), current_user)
+    except UVLImportError as exc:
+        return jsonify({"message": str(exc), "imported": [], "rejected": []}), 400
+    return jsonify({key: value for key, value in result.items() if key != "code"}), result["code"]
+
+
+@dataset_bp.route("/dataset/import/github", methods=["POST"])
+@login_required
+def import_uvl_github():
+    from app.features.featuremodel.uvl_import import UVLImportError, import_from_github
+
+    url = (request.get_json(silent=True) or {}).get("url") or request.form.get("url")
+    try:
+        result = import_from_github(url, current_user)
+    except UVLImportError as exc:
+        return jsonify({"message": str(exc), "imported": [], "rejected": []}), 400
+    return jsonify({key: value for key, value in result.items() if key != "code"}), result["code"]
+
+
 @dataset_bp.route("/dataset/file/delete", methods=["POST"])
 @login_required
 def delete():
