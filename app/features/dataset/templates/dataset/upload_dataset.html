@@ -435,6 +435,8 @@
                                         let alert = document.createElement('p');
                                         if (xhr && xhr.status === 403 && response && response.message) {
                                             alert.textContent = response.message;
+                                        } else if (response && response.message) {
+                                            alert.textContent = file.name + ': ' + response.message;
                                         } else {
                                             alert.textContent = 'UVL not valid: ' + file.name;
                                         }
@@ -444,6 +446,101 @@
 
                                 }
                             };
+                        </script>
+
+                        <!-- #182 Import several UVL models from a ZIP or a GitHub repository -->
+                        <div id="uvl-import" class="mt-4">
+                            <h3 class="h6">Import UVL models from ZIP or GitHub</h3>
+                            <div class="input-group mb-2">
+                                <input type="file" class="form-control" id="uvl_zip_input" accept=".zip,application/zip">
+                                <button type="button" class="btn btn-outline-primary" id="uvl-zip-import-btn">Import ZIP</button>
+                            </div>
+                            <div class="input-group">
+                                <input type="url" class="form-control" id="uvl_github_url"
+                                       placeholder="https://github.com/owner/repo/tree/main/models">
+                                <button type="button" class="btn btn-outline-primary" id="uvl-github-import-btn">Import from GitHub</button>
+                            </div>
+                            <div class="small mt-2" id="uvl-import-result" style="display: none"></div>
+                        </div>
+
+                        <script>
+                            (function () {
+                                const result = document.getElementById('uvl-import-result');
+
+                                function addImportedModel(filename) {
+                                    // Reuse the Dropzone "success" handler so each model gets the same form as a manual upload
+                                    const dz = Dropzone.forElement('#myDropzone');
+                                    const mockFile = {name: filename, size: 0, accepted: true, status: Dropzone.SUCCESS};
+                                    dz.files.push(mockFile);
+                                    dz.emit('success', mockFile, {filename: filename});
+                                }
+
+                                function showResult(data) {
+                                    result.innerHTML = '';
+                                    const summary = document.createElement('p');
+                                    summary.className = 'mb-1 fw-medium';
+                                    summary.textContent = data.message || 'Import finished';
+                                    result.appendChild(summary);
+                                    const list = document.createElement('ul');
+                                    (data.imported || []).forEach(function (name) {
+                                        const li = document.createElement('li');
+                                        li.className = 'text-success';
+                                        li.textContent = 'Imported: ' + name;
+                                        list.appendChild(li);
+                                    });
+                                    (data.rejected || []).forEach(function (item) {
+                                        const li = document.createElement('li');
+                                        li.className = 'text-danger';
+                                        li.textContent = 'Rejected: ' + item.file + ' (' + item.reason + ')';
+                                        list.appendChild(li);
+                                    });
+                                    result.appendChild(list);
+                                    result.style.display = 'block';
+                                }
+
+                                async function runImport(button, request) {
+                                    button.disabled = true;
+                                    try {
+                                        const response = await request();
+                                        const data = await response.json().catch(function () { return {}; });
+                                        (data.imported || []).forEach(addImportedModel);
+                                        showResult(data);
+                                    } catch (error) {
+                                        showResult({message: 'Could not reach the server'});
+                                    } finally {
+                                        button.disabled = false;
+                                    }
+                                }
+
+                                document.getElementById('uvl-zip-import-btn').addEventListener('click', function () {
+                                    const input = document.getElementById('uvl_zip_input');
+                                    if (!input.files[0]) {
+                                        showResult({message: 'Choose a .zip file first'});
+                                        return;
+                                    }
+                                    const formData = new FormData();
+                                    formData.append('file', input.files[0]);
+                                    runImport(this, function () {
+                                        return fetch('/dataset/import/zip', {method: 'POST', body: formData});
+                                    });
+                                    input.value = '';
+                                });
+
+                                document.getElementById('uvl-github-import-btn').addEventListener('click', function () {
+                                    const url = document.getElementById('uvl_github_url').value.trim();
+                                    if (!url) {
+                                        showResult({message: 'Paste a GitHub repository URL first'});
+                                        return;
+                                    }
+                                    runImport(this, function () {
+                                        return fetch('/dataset/import/github', {
+                                            method: 'POST',
+                                            headers: {'Content-Type': 'application/json'},
+                                            body: JSON.stringify({url: url}),
+                                        });
+                                    });
+                                });
+                            })();
                         </script>
 
                     </div>
