@@ -23,6 +23,44 @@ class _UVLErrorListener(ErrorListener):
         self.errors.append(f"The UVL has the following {kind} that prevents reading it: Line {line}:{column} - {msg}")
 
 
+def validate_uvl_syntax(path: str) -> list[str]:
+    """Return the ANTLR syntax errors of the UVL file at *path* (empty list = valid)."""
+    listener = _UVLErrorListener()
+
+    lexer = UVLCustomLexer(FileStream(path, encoding="utf-8"))
+    lexer.removeErrorListeners()
+    lexer.addErrorListener(listener)
+
+    parser = UVLPythonParser(CommonTokenStream(lexer))
+    parser.removeErrorListeners()
+    parser.addErrorListener(listener)
+
+    # ANTLR is lazy: no input is tokenised or parsed until a rule is
+    # invoked, so errors only surface once the entry rule consumes the file.
+    parser.featureModel()
+
+    return listener.errors
+
+
+def validate_uvl_file(path: str) -> list[str]:
+    """Validate a UVL file with flamapy before it is accepted (#182).
+
+    First the UVL grammar (readable line/column errors), then flamapy's
+    UVLReader, which must be able to build the feature model.
+    """
+    try:
+        errors = validate_uvl_syntax(path)
+    except UnicodeDecodeError:
+        return ["The file is not valid UTF-8 text"]
+    if errors:
+        return errors
+    try:
+        UVLReader(path).transform()
+    except Exception as exc:  # flamapy raises several exception types
+        return [f"flamapy could not read the model: {exc}"]
+    return []
+
+
 # (writer class, tempfile suffix, download-name suffix). The "cnf" target needs
 # an extra FmToPysat step before writing — see export().
 _EXPORT_FORMATS = {
@@ -48,21 +86,7 @@ class FlamapyService:
         Empty list means the model is syntactically valid.
         """
         hubfile = self._hubfiles.get_by_id(file_id)
-        listener = _UVLErrorListener()
-
-        lexer = UVLCustomLexer(FileStream(hubfile.get_path()))
-        lexer.removeErrorListeners()
-        lexer.addErrorListener(listener)
-
-        parser = UVLPythonParser(CommonTokenStream(lexer))
-        parser.removeErrorListeners()
-        parser.addErrorListener(listener)
-
-        # ANTLR is lazy: no input is tokenised or parsed until a rule is
-        # invoked, so errors only surface once the entry rule consumes the file.
-        parser.featureModel()
-
-        return listener.errors
+        return validate_uvl_syntax(hubfile.get_path())
 
     def hubfile_exists(self, file_id: int) -> bool:
         """Return True when a hubfile row with *file_id* exists."""

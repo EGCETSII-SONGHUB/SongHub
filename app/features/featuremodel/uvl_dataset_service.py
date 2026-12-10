@@ -71,11 +71,20 @@ class UVLDatasetService:
             )
 
     def save_temp_uvl(self, file, current_user) -> dict:
-        if not file or not file.filename.endswith(".uvl"):
+        if not file or not (file.filename or "").lower().endswith(".uvl"):
+            return {"status": "error", "code": 400, "message": "No valid file"}
+        return self.save_temp_uvl_bytes(file.filename, file.read(), current_user)
+
+    def save_temp_uvl_bytes(self, filename: str, data: bytes, current_user) -> dict:
+        """Store a UVL in the user's temp folder only if flamapy accepts it (#182).
+
+        Shared by the Dropzone upload and the ZIP/GitHub importers.
+        """
+        filename = os.path.basename(filename or "")
+        if not filename.lower().endswith(".uvl"):
             return {"status": "error", "code": 400, "message": "No valid file"}
         folder = current_user.temp_folder()
         os.makedirs(folder, exist_ok=True)
-        filename = file.filename
         target = os.path.join(folder, filename)
         index = 1
         base, extension = os.path.splitext(filename)
@@ -84,9 +93,17 @@ class UVLDatasetService:
             target = os.path.join(folder, filename)
             index += 1
         try:
-            file.save(target)
+            with open(target, "wb") as stream:
+                stream.write(data)
         except OSError as exc:
             return {"status": "error", "code": 500, "message": str(exc)}
+
+        from app.features.flamapy.services import validate_uvl_file
+
+        errors = validate_uvl_file(target)
+        if errors:
+            os.remove(target)
+            return {"status": "error", "code": 400, "message": f"UVL not valid: {errors[0]}", "errors": errors}
         return {
             "status": "ok",
             "code": 200,

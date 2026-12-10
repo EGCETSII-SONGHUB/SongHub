@@ -1,3 +1,21 @@
+// Shared by the CSV Dropzone, the ZIP import and the GitHub import (#182).
+window.songApplyValidatedCsv = function (response) {
+    const filenameField = document.getElementById('song_temp_filename');
+    const fileInput = document.getElementById('song_file_input');
+    const preview = document.getElementById('song-dropzone-preview');
+    if (filenameField) filenameField.value = response.filename || '';
+    if (fileInput) fileInput.removeAttribute('required');
+    if (preview) {
+        const summary = response.summary || {};
+        const avgStreams = Math.round(Number(summary.average_streams || summary.average_stream || 0));
+        document.getElementById('song-preview-filename').textContent = response.filename || '';
+        document.getElementById('song-preview-rows').textContent = String(response.rows || 0);
+        document.getElementById('song-preview-artists').textContent = String(summary.number_of_artists || 0);
+        document.getElementById('song-preview-streams').textContent = avgStreams.toLocaleString();
+        preview.style.display = 'block';
+    }
+};
+
 if (document.getElementById('songUploadDropzone') && typeof Dropzone !== 'undefined') {
     Dropzone.options.songUploadDropzone = {
         url: '/songdataset/file/upload',
@@ -25,11 +43,9 @@ if (document.getElementById('songUploadDropzone') && typeof Dropzone !== 'undefi
                 alerts.style.display = 'none';
             };
 
-            this.on('addedfile', function () {
+            this.on('success', function (file, response) {
                 hideError();
-                if (this.files.length > 1) {
-                    this.removeFile(this.files[0]);
-                }
+                window.songApplyValidatedCsv(response);
             });
 
             this.on('success', function (file, response) {
@@ -108,4 +124,99 @@ document.addEventListener('DOMContentLoaded', () => {
             authorsContainer.appendChild(block);
         });
     }
+});
+
+
+document.addEventListener('DOMContentLoaded', () => {
+    const zipButton = document.getElementById('song-zip-import-btn');
+    const zipInput = document.getElementById('song_zip_input');
+    const importAlerts = document.getElementById('song-import-alerts');
+    if (!zipButton || !zipInput) return;
+
+    const showZipError = (msg) => {
+        if (!importAlerts) return;
+        importAlerts.textContent = msg;
+        importAlerts.style.display = 'block';
+    };
+
+    const hideZipError = () => {
+        if (!importAlerts) return;
+        importAlerts.textContent = '';
+        importAlerts.style.display = 'none';
+    };
+
+    zipButton.addEventListener('click', async () => {
+        const file = zipInput.files[0];
+        if (!file) {
+            showZipError('Choose a .zip file first');
+            return;
+        }
+        const formData = new FormData();
+        formData.append('file', file);
+        zipButton.disabled = true;
+        hideZipError();
+        try {
+            const response = await fetch('/songdataset/import/zip', {method: 'POST', body: formData});
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                showZipError(data.message || 'Could not import the ZIP file');
+                return;
+            }
+            window.songApplyValidatedCsv(data);
+            zipInput.value = '';
+        } catch (error) {
+            showZipError('Could not reach the server');
+        } finally {
+            zipButton.disabled = false;
+        }
+    });
+});
+
+
+// ---#182 GitHub import (AV) ---------------------------------------------
+document.addEventListener('DOMContentLoaded', () => {
+    const githubButton = document.getElementById('song-github-import-btn');
+    const githubInput = document.getElementById('song_github_url');
+    const importAlerts = document.getElementById('song-import-alerts');
+    if (!githubButton || !githubInput) return;
+
+    const showGithubError = (msg) => {
+        if (!importAlerts) return;
+        importAlerts.textContent = msg;
+        importAlerts.style.display = 'block';
+    };
+
+    const hideGithubError = () => {
+        if (!importAlerts) return;
+        importAlerts.textContent = '';
+        importAlerts.style.display = 'none';
+    };
+
+    githubButton.addEventListener('click', async () => {
+        const url = githubInput.value.trim();
+        if (!url) {
+            showGithubError('Paste a GitHub URL first');
+            return;
+        }
+        githubButton.disabled = true;
+        hideGithubError();
+        try {
+            const response = await fetch('/songdataset/import/github', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({url}),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                showGithubError(data.message || 'Could not import the CSV from GitHub');
+                return;
+            }
+            window.songApplyValidatedCsv(data);
+            githubInput.value = '';
+        } catch (error) {
+            showGithubError('Could not reach the server');
+        } finally {
+            githubButton.disabled = false;
+        }
+    });
 });
