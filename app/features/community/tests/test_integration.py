@@ -74,6 +74,50 @@ def test_list_communities_renders_empty_and_populated_states(test_client):
     assert "0 datasets" in body
 
 
+def test_delete_community_requires_creator_and_preserves_dataset(test_client, monkeypatch, tmp_path):
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    owner_id = _signup(test_client)
+    created = test_client.post(
+        "/community/create",
+        data={
+            "name": "Temporary community",
+            "description": "For deletion",
+            "logo": (BytesIO(b"logo"), "temporary.png"),
+        },
+    )
+    detail_url = created.headers["Location"]
+    delete_url = f"{detail_url}/delete"
+    with test_client.application.app_context():
+        dataset_id = _make_dataset(owner_id).id
+        community = CommunityRepository().get_by_name("Temporary community")
+        community_id, logo = community.id, community.logo
+    assert _propose(test_client, community_id, dataset_id).status_code == 302
+    with test_client.application.app_context():
+        request_id = _get_request(community_id, dataset_id).id
+    assert test_client.post(f"{detail_url}/requests/{request_id}/accept").status_code == 302
+    with test_client.application.app_context():
+        assert _get_request(community_id, dataset_id).status == CommunityDatasetRequest.STATUS_ACCEPTED
+    assert test_client.get(f"/community/logos/{logo}").status_code == 200
+    _signup(test_client, email="curator@example.com")
+    _login(test_client, "owner@example.com")
+    assert test_client.post(f"{detail_url}/curators/add", data={"email": "curator@example.com"}).status_code == 302
+    _login(test_client, "curator@example.com")
+    assert b"Delete community" not in test_client.get(detail_url).data
+    assert test_client.post(delete_url).status_code == 403
+    test_client.get("/logout")
+    assert "/login" in test_client.post(delete_url).headers["Location"]
+
+    _login(test_client, "owner@example.com")
+    assert b"Delete community" in test_client.get(detail_url).data
+    assert test_client.get(delete_url).status_code in (404, 405)
+    assert test_client.post(delete_url).headers["Location"].endswith("/community")
+    assert test_client.get(detail_url).status_code == 404
+    assert test_client.get(f"/community/logos/{logo}").status_code == 404
+    with test_client.application.app_context():
+        assert DataSetRepository().get_by_id(dataset_id) is not None
+        assert CommunityDatasetRequest.query.filter_by(community_id=community_id).count() == 0
+
+
 def test_create_community_requires_login(test_client):
     get_resp = test_client.get("/community/create", follow_redirects=False)
     assert get_resp.status_code == 302
