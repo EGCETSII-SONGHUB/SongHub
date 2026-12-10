@@ -55,6 +55,7 @@ def detail(community_id):
         available_datasets=available_datasets,
         add_dataset_form=add_dataset_form,
         add_curator_form=add_curator_form,
+        can_review_requests=community.can_review_requests(current_user),
     )
 
 

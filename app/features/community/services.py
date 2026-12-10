@@ -188,7 +188,7 @@ class CommunityService(BaseService):
         return request
 
     def _resolve_request(self, request: CommunityDatasetRequest, curator, status: str, comment: str | None):
-        if not request.community.is_curator(curator):
+        if not request.community.can_review_requests(curator):
             raise PermissionError("Only curators can resolve requests.")
         if not request.is_pending():
             raise ValueError("This request has already been resolved.")
@@ -206,7 +206,7 @@ class CommunityService(BaseService):
         return self._resolve_request(request, curator, CommunityDatasetRequest.STATUS_REJECTED, comment)
 
     def list_pending_requests(self, community: Community, curator) -> list[CommunityDatasetRequest]:
-        if not community.is_curator(curator):
+        if not community.can_review_requests(curator):
             raise PermissionError("Only curators can see pending requests.")
         return self.request_repository.get_pending_by_community(community.id)
 

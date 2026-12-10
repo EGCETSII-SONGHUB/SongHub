@@ -519,3 +519,17 @@ def test_manage_curators_by_email_and_permissions(test_client):
 
     _login(test_client, "second-user@example.com")
     assert test_client.get(f"/community/{community_id}/edit").status_code == 403
+
+
+def test_global_curator_can_review_requests_but_not_edit_the_community(test_client):
+    ids = _create_community_and_datasets(test_client)
+    community_id = ids["community_id"]
+    _propose(test_client, community_id, ids["owner_dataset_id"])
+
+    _signup(test_client, "global-curator@example.com")
+    with test_client.application.app_context():
+        UserRepository().get_by_email("global-curator@example.com").role = "curator"
+        UserRepository().session.commit()
+
+    assert test_client.get(f"/community/{community_id}/requests").status_code == 200
+    assert test_client.get(f"/community/{community_id}/edit").status_code == 403
