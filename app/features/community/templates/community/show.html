@@ -9,12 +9,21 @@
             <i data-feather="arrow-left" class="center-button-icon"></i>
             Back to communities
         </a>
-        {% if is_curator %}
-            <a href="{{ url_for('community.edit_community', community_id=community.id) }}" class="btn btn-primary btn-sm">
-                <i data-feather="edit" class="center-button-icon"></i>
-                Edit community
-            </a>
-        {% endif %}
+        <div class="d-flex gap-2">
+            {% if is_curator %}
+                <a href="{{ url_for('community.edit_community', community_id=community.id) }}" class="btn btn-primary btn-sm">
+                    <i data-feather="edit" class="center-button-icon"></i>
+                    Edit community
+                </a>
+            {% endif %}
+            {% if delete_form %}
+                <form method="post" action="{{ url_for('community.delete_community', community_id=community.id) }}"
+                      onsubmit="return confirm('Permanently delete this community? Its datasets will be kept.');">
+                    {{ delete_form.hidden_tag() }}
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Delete community</button>
+                </form>
+            {% endif %}
+        </div>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
