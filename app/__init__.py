@@ -31,12 +31,14 @@ def create_app(config_name: str = "development") -> Flask:
 
     ConfigManager(app).load_config(config_name=config_name)
     app.config.update(
+        FLASK_ENV=config_name,
         MAIL_SERVER=os.getenv("MAIL_SERVER"),
         MAIL_PORT=int(os.getenv("MAIL_PORT", "587")),
         MAIL_USE_TLS=os.getenv("MAIL_USE_TLS", "true").lower() in {"1", "true", "yes"},
         MAIL_USERNAME=os.getenv("MAIL_USERNAME"),
         MAIL_PASSWORD=os.getenv("MAIL_PASSWORD"),
         MAIL_DEFAULT_SENDER=os.getenv("MAIL_DEFAULT_SENDER"),
+        BREVO_API_KEY=os.getenv("BREVO_API_KEY"),
         EMAIL_VERIFICATION_MAX_AGE=int(os.getenv("EMAIL_VERIFICATION_MAX_AGE", "3600")),
     )
     if config_name == "testing":
