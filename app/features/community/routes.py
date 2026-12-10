@@ -2,6 +2,7 @@ import os
 
 from flask import abort, flash, redirect, render_template, request, send_from_directory, url_for
 from flask_login import current_user, login_required
+from flask_wtf import FlaskForm
 from splent_framework.utils.form_helpers import form_error, form_success
 
 from app.features.community import community_bp
@@ -52,11 +53,24 @@ def detail(community_id):
         community=community,
         datasets=community.datasets,
         is_curator=community.is_curator(current_user),
+        delete_form=FlaskForm() if current_user.is_authenticated and community.creator_id == current_user.id else None,
         available_datasets=available_datasets,
         add_dataset_form=add_dataset_form,
         add_curator_form=add_curator_form,
         can_review_requests=community.can_review_requests(current_user),
     )
+
+
+@community_bp.route("/community/<int:community_id>/delete", methods=["POST"])
+@login_required
+def delete_community(community_id):
+    community = community_service.get_or_404(community_id)
+    if community.creator_id != current_user.id:
+        abort(403)
+    if not FlaskForm().validate_on_submit():
+        abort(400)
+    community_service.delete_community(community)
+    return form_success("community.index", "Community deleted successfully")
 
 
 @community_bp.route("/community/<int:community_id>/edit", methods=["GET", "POST"])

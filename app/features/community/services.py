@@ -170,6 +170,16 @@ class CommunityService(BaseService):
 
         return community, None
 
+    def delete_community(self, community: Community) -> None:
+        logo = community.logo
+        try:
+            self.repository.session.delete(community)
+            self.repository.session.commit()
+        except Exception:
+            self.repository.session.rollback()
+            raise
+        self._delete_local_logo(logo)
+
     def propose_dataset(self, community: Community, dataset_id: int, user) -> CommunityDatasetRequest:
         """Create a pending request to add one of the user's dataset to the community"""
         dataset = self.dataset_repository.get_by_id(dataset_id)

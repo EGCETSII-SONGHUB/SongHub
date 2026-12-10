@@ -9,7 +9,7 @@
             <i data-feather="arrow-left" class="center-button-icon"></i>
             Back to communities
         </a>
-                <div class="d-flex gap-2">
+        <div class="d-flex gap-2">
             {% if current_user.is_authenticated %}
                 <a href="{{ url_for('community.my_requests') }}" class="btn btn-outline-secondary btn-sm">
                     <i data-feather="list" class="center-button-icon"></i>
@@ -27,6 +27,13 @@
                     <i data-feather="edit" class="center-button-icon"></i>
                     Edit community
                 </a>
+            {% endif %}
+            {% if delete_form %}
+                <form method="post" action="{{ url_for('community.delete_community', community_id=community.id) }}"
+                      onsubmit="return confirm('Permanently delete this community? Its datasets will be kept.');">
+                    {{ delete_form.hidden_tag() }}
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Delete community</button>
+                </form>
             {% endif %}
         </div>
     </div>
