@@ -6,18 +6,6 @@
 
     <h1 class="h3 mb-3"><b>Edit community</b></h1>
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-            {% for category, message in messages %}
-                <div class="alert alert-{{ 'danger' if category == 'error' else category }}" role="alert">
-                    <div class="alert-message">
-                        <p class="mb-0">{{ message }}</p>
-                    </div>
-                </div>
-            {% endfor %}
-        {% endif %}
-    {% endwith %}
-
     <div class="row">
         <div class="col-12 col-lg-8">
             <div class="card">

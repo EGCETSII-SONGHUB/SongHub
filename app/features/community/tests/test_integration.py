@@ -110,7 +110,10 @@ def test_delete_community_requires_creator_and_preserves_dataset(test_client, mo
     _login(test_client, "owner@example.com")
     assert b"Delete community" in test_client.get(detail_url).data
     assert test_client.get(delete_url).status_code in (404, 405)
-    assert test_client.post(delete_url).headers["Location"].endswith("/community")
+    deleted = test_client.post(delete_url, follow_redirects=True)
+    assert deleted.history[0].headers["Location"].endswith("/community")
+    assert deleted.status_code == 200
+    assert deleted.get_data(as_text=True).count("Community deleted successfully") == 1
     assert test_client.get(detail_url).status_code == 404
     assert test_client.get(f"/community/logos/{logo}").status_code == 404
     with test_client.application.app_context():

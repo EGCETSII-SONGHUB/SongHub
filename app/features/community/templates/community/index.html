@@ -17,18 +17,6 @@
         {% endif %}
     </div>
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-            {% for category, message in messages %}
-                <div class="alert alert-{{ 'danger' if category == 'error' else category }}" role="alert">
-                    <div class="alert-message">
-                        <p class="mb-0">{{ message }}</p>
-                    </div>
-                </div>
-            {% endfor %}
-        {% endif %}
-    {% endwith %}
-
     {% if communities %}
         <div class="row row-cols-1 row-cols-lg-3 row-cols-md-2 g-4">
             {% for community in communities %}
