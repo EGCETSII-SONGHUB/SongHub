@@ -4,6 +4,7 @@ import os
 import shutil
 import uuid
 from typing import Optional
+from urllib.parse import urlsplit
 
 from flask import request
 from splent_framework.services.BaseService import BaseService
@@ -162,8 +163,11 @@ class DataSetService(BaseService):
         return tmp_dir, zip_name
 
     def get_uvlhub_doi(self, dataset: DataSet) -> str:
-        domain = os.getenv("DOMAIN", "localhost")
-        return f"http://{domain}/doi/{dataset.ds_meta_data.dataset_doi}"
+        origin = (os.getenv("DOMAIN") or "localhost").strip().rstrip("/")
+        if not urlsplit(origin).netloc:
+            scheme = "https" if os.getenv("FLASK_ENV") == "production" else "http"
+            origin = f"{scheme}://{origin}"
+        return f"{origin}/doi/{dataset.ds_meta_data.dataset_doi}"
 
 
 class AuthorService(BaseService):

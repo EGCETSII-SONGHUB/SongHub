@@ -15,7 +15,7 @@ import pytest
 from app.features.dataset import storage
 from app.features.dataset.forms import DataSetForm
 from app.features.dataset.models import DataSet, PublicationType
-from app.features.dataset.services import SizeService, calculate_checksum_and_size
+from app.features.dataset.services import DataSetService, SizeService, calculate_checksum_and_size
 
 pytestmark = pytest.mark.unit
 
@@ -67,6 +67,21 @@ def test_get_zenodo_url_is_none_without_a_dataset_doi():
     dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=42, dataset_doi=None))
 
     assert DataSet.get_zenodo_url(dataset) is None
+
+
+@pytest.mark.parametrize(
+    "domain, environment, origin",
+    [
+        ("https://songhub-gbmi.onrender.com/", "production", "https://songhub-gbmi.onrender.com"),
+        ("songhub-gbmi.onrender.com", "production", "https://songhub-gbmi.onrender.com"),
+        ("localhost:5000", "development", "http://localhost:5000"),
+    ],
+)
+def test_get_uvlhub_doi_uses_one_scheme(monkeypatch, domain, environment, origin):
+    monkeypatch.setenv("DOMAIN", domain)
+    monkeypatch.setenv("FLASK_ENV", environment)
+    dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(dataset_doi="10.9999/fakenodo.1.1"))
+    assert DataSetService.get_uvlhub_doi(None, dataset) == f"{origin}/doi/10.9999/fakenodo.1.1"
 
 
 def test_get_zenodo_url_is_none_without_a_deposition_id():

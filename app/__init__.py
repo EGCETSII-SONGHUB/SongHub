@@ -97,7 +97,7 @@ def _setup_jinja_globals(app: Flask) -> None:
     JinjaManager(
         app,
         context={
-            "FLASK_APP_NAME": os.getenv("FLASK_APP_NAME"),
+            "FLASK_APP_NAME": "SongHub",
             "FLASK_ENV": os.getenv("FLASK_ENV"),
             "DOMAIN": os.getenv("DOMAIN", "localhost"),
             "APP_VERSION": get_app_version(),

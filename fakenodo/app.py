@@ -6,6 +6,7 @@ from fakenodo.service import DepositionService
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
+app.url_map.strict_slashes = False
 
 init_db()
 
@@ -17,7 +18,8 @@ def handle_http_exception(exc: HTTPException):
 
 @app.errorhandler(Exception)
 def handle_unexpected_exception(exc: Exception):
-    return {"error": str(exc), "status": 500}, 500
+    app.logger.error("FakeNodo request failed", exc_info=exc)
+    return {"error": "Internal server error", "status": 500}, 500
 
 
 @app.get("/health")
@@ -27,7 +29,11 @@ def health():
 
 @app.post("/api/deposit/depositions")
 def create_deposit():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if payload is None:
+        payload = {}
+    if not isinstance(payload, dict) or not isinstance(payload.get("metadata", {}), dict):
+        return {"error": "metadata must be an object"}, 400
     metadata = payload.get("metadata", {})
 
     return DepositionService.create_new_deposition(metadata), 201
@@ -74,6 +80,17 @@ def get_deposition(id):
     if not deposition:
         return {"error": "Not found"}, 404
 
+    return deposition, 200
+
+
+@app.put("/api/deposit/depositions/<int:id>")
+def update_deposition(id):
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get("metadata"), dict):
+        return {"error": "metadata must be an object"}, 400
+    deposition = DepositionService.update_metadata(id, payload["metadata"])
+    if deposition is None:
+        return {"error": "Not found"}, 404
     return deposition, 200
 
 

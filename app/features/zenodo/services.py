@@ -316,7 +316,7 @@ class ZenodoService(BaseService):
             headers=self.headers,
             timeout=15,
         )
-        if response.status_code not in (200, 201, 202, 404, 405):
+        if response.status_code not in (200, 201, 202, 405):
             raise Exception(f"Failed to update deposition metadata: {response.status_code}")
 
         return {
@@ -356,7 +356,7 @@ class ZenodoService(BaseService):
             headers=self.headers,
             timeout=15,
         )
-        if put_resp.status_code not in (200, 201, 202, 404, 405):
+        if put_resp.status_code not in (200, 201, 202, 405):
             raise Exception(f"Failed to update new version metadata: {put_resp.status_code}")
 
         for file in dataset.files():

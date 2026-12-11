@@ -18,6 +18,10 @@ class DepositionService:
         return {"id": deposition_id}
 
     @staticmethod
+    def update_metadata(id: int, metadata: dict) -> dict | None:
+        return Deposition.update_metadata(id, metadata)
+
+    @staticmethod
     def upload_file(id: int, file: str, *args, **kwargs) -> dict | None:
         return Deposition.add_file(id, file)
 

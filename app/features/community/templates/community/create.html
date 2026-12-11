@@ -26,7 +26,7 @@
                         {{ form.hidden_tag() }}
 
                         <div class="mb-3">
-                            {{ form.name.label(class="form-label") }}
+                            {{ form.name.label(text=form.name.label.text ~ " *", class="form-label") }}
                             {{ form.name(class="form-control", placeholder="Enter community name", required=true) }}
                             {% for error in form.name.errors %}
                                 <span class="text-danger small">{{ error }}</span><br>
@@ -34,7 +34,7 @@
                         </div>
 
                         <div class="mb-3">
-                            {{ form.description.label(class="form-label") }}
+                            {{ form.description.label(text=form.description.label.text ~ " *", class="form-label") }}
                             {{ form.description(class="form-control", rows="4", placeholder="Describe the community scope and topics", required=true) }}
                             {% for error in form.description.errors %}
                                 <span class="text-danger small">{{ error }}</span><br>

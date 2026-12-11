@@ -54,6 +54,22 @@ def test_full_deposition_upload_publish_and_fetch_flow(client):
     assert get_resp.status_code == 200
     assert get_resp.get_json()["doi"] == f"10.9999/fakenodo.{deposition_id}.1"
 
+    updated = client.put(f"/api/deposit/depositions/{deposition_id}/", json={"metadata": {"title": "Canción"}})
+    assert updated.status_code == 200
+    assert updated.get_json()["doi"] == get_resp.get_json()["doi"]
+    assert updated.get_json()["files"] == ["songs.csv"]
+    listed = client.get("/api/deposit/depositions/")
+    assert listed.status_code == 200
+    assert listed.get_json()[0]["metadata"] == {"title": "Canción"}
+
+
+def test_missing_deposition_and_invalid_metadata_return_4xx(client):
+    collection = "/api/deposit/depositions"
+    assert client.get(f"{collection}/999/").status_code == 404
+    assert client.put(f"{collection}/999", json={"metadata": {}}).status_code == 404
+    assert client.post(collection, json=["invalid"]).status_code == 400
+    assert client.put(f"{collection}/999", json={"metadata": []}).status_code == 400
+
 
 def test_unknown_route_returns_json_error_instead_of_html(client):
     resp = client.post("/", json={"metadata": {"title": "Wrong path"}})

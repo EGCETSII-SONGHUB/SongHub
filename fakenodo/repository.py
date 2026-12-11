@@ -92,6 +92,19 @@ class Deposition:
         return deposition_id
 
     @staticmethod
+    def update_metadata(id: int, metadata: dict) -> dict | None:
+        conn = get_connection()
+        try:
+            with conn:
+                row = conn.execute(
+                    "UPDATE depositions SET metadata = ? WHERE id = ? RETURNING *",
+                    (json.dumps(metadata), id),
+                ).fetchone()
+            return Deposition.row_to_dict(row) if row else None
+        finally:
+            conn.close()
+
+    @staticmethod
     def add_file(id: int, file: str, *args, **kwargs) -> dict | None:
 
         depostion: dict[Any] | None = Deposition.find_depositon_by_id(id)
