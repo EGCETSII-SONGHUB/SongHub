@@ -29,3 +29,7 @@ Deploy as a separate **Docker Web Service** with:
   existing deposition IDs and DOIs. Render's free web services do not support
   persistent disks.
 - Then configure `ZENODO_API_URL=https://<fakenodo-service>.onrender.com/api/deposit/depositions` in SongHub's Render environment variables.
+
+When a published deposition is unavailable, SongHub's dataset page can show the
+metadata and file names it has stored locally. The response identifies SongHub as
+the source of that information.

@@ -218,6 +218,28 @@ class ZenodoService(BaseService):
         }
         return {"metadata": metadata}
 
+    def get_fakenodo_deposition(self, dataset: DataSet) -> dict:
+        deposition_id = dataset.ds_meta_data.deposition_id
+        doi = dataset.ds_meta_data.dataset_doi
+        if os.getenv("ZENODO_API_URL"):
+            try:
+                url = f"{self.ZENODO_API_URL}/{deposition_id}"
+                response = requests.get(url, params=self.params, headers=self.headers, timeout=3)
+                response.raise_for_status()
+                record = response.json()
+                if isinstance(record, dict) and record.get("doi") == doi:
+                    return record
+            except (requests.RequestException, ValueError):
+                logger.info("Using SongHub metadata for FakeNodo deposition %s", deposition_id)
+
+        return {
+            "id": deposition_id,
+            "doi": doi,
+            "source": "SongHub",
+            **self.build_metadata_payload(dataset),
+            "files": [file.name for file in dataset.files()],
+        }
+
     def create_new_deposition(self, dataset: DataSet) -> dict:
         """
         Create a new deposition in Zenodo.

@@ -118,6 +118,10 @@ class BaseDataset(db.Model):
     def get_zenodo_url(self):
         return BaseDataset._resolve_zenodo_url(self, live_segment="record", env_aware_default=False)
 
+    def has_fakenodo_deposition(self) -> bool:
+        doi = self.ds_meta_data.dataset_doi or ""
+        return bool(self.ds_meta_data.deposition_id and doi.partition("/")[2].startswith("fakenodo."))
+
     def get_zenodo_record_url(self):
         return BaseDataset._resolve_zenodo_url(self, live_segment="records", env_aware_default=True)
 

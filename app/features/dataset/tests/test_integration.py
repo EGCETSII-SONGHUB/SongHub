@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from app.features.auth.repositories import UserRepository
 from app.features.dataset.models import PublicationType
@@ -282,17 +283,38 @@ def test_api_returns_a_single_dataset_or_404(test_client):
     assert missing.get_json()["message"] == "DataSet not found"
 
 
-def test_doi_page_renders_configured_fakenodo_record_url(test_client, monkeypatch):
+def test_doi_page_links_to_fakenodo_deposition_with_local_fallback(test_client, monkeypatch):
     monkeypatch.setenv("ZENODO_API_URL", "http://localhost:5000/fakenodo/api/deposit/depositions")
     user_id = _signup(test_client)
     with test_client.application.app_context():
-        _make_dataset(user_id, title="Fakenodo dataset", doi="10.5281/fakenodo.7")
+        dataset = _make_dataset(user_id, title="Fakenodo dataset", doi="10.5281/fakenodo.7")
+        _attach_file(dataset, name="model.uvl")
+        deposition_url = f"/dataset/{dataset.id}/deposition"
 
     response = test_client.get("/doi/10.5281/fakenodo.7/")
     body = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "http://localhost:5000/fakenodo/api/deposit/depositions/7" in body
+    assert f'href="{deposition_url}"' in body
+
+    with patch("app.features.zenodo.services.requests.get") as get:
+        get.return_value.raise_for_status.side_effect = requests.HTTPError("404")
+        missing_record = test_client.get(deposition_url)
+        assert missing_record.status_code == 200
+        get.assert_called_once()
+        assert get.call_args.args[0] == "http://localhost:5000/fakenodo/api/deposit/depositions/7"
+        fallback = missing_record.get_json()
+        assert fallback["source"] == "SongHub"
+        assert fallback["doi"] == "10.5281/fakenodo.7"
+        assert fallback["metadata"]["title"] == "Fakenodo dataset"
+        assert fallback["files"] == ["model.uvl"]
+
+        get.return_value.raise_for_status.side_effect = None
+        get.return_value.json.return_value = {"id": 7, "doi": "10.5281/fakenodo.7"}
+        assert test_client.get(deposition_url).get_json() == {"id": 7, "doi": "10.5281/fakenodo.7"}
+
+        get.return_value.json.return_value = {"id": 7, "doi": "10.9999/fakenodo.7.1"}
+        assert test_client.get(deposition_url).get_json()["source"] == "SongHub"
 
 
 def test_manual_synchronize_endpoint_publishes_unsynchronized_uvl_dataset(test_client, tmp_path, monkeypatch):

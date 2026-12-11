@@ -179,6 +179,17 @@ def subdomain_index(doi):
     return resp
 
 
+@dataset_bp.get("/dataset/<int:dataset_id>/deposition")
+def fakenodo_deposition(dataset_id):
+    dataset = dataset_service.get_or_404(dataset_id)
+    if not dataset.has_fakenodo_deposition():
+        abort(404)
+
+    from app.features.zenodo.services import ZenodoService
+
+    return jsonify(ZenodoService().get_fakenodo_deposition(dataset))
+
+
 @dataset_bp.route("/dataset/unsynchronized/<int:dataset_id>/", methods=["GET"])
 @login_required
 def get_unsynchronized_dataset(dataset_id):

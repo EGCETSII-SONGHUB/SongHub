@@ -359,7 +359,7 @@ def test_song_dataset_fakenodo_sync_metadata_keeps_doi_and_file_replacement_mint
 
     detail = test_client.get("/doi/10.5281/fakenodo.300/")
     assert detail.status_code == 200
-    assert "http://fakenodo.local/api/deposit/depositions/300" in detail.get_data(as_text=True)
+    assert f'href="/dataset/{dataset_id}/deposition"' in detail.get_data(as_text=True)
 
     # 2. Metadata-only edit keeps the exact same DOI
     with patch("app.features.zenodo.services.requests") as requests_mock:
@@ -493,7 +493,7 @@ def test_song_dataset_works_against_teammate_fakenodo_202_and_405_contract(test_
 
     detail = test_client.get("/doi/10.9999/fakenodo.1.1/")
     assert detail.status_code == 200
-    assert "http://localhost:5001/api/deposit/depositions/1" in detail.get_data(as_text=True)
+    assert f'href="/dataset/{dataset_id}/deposition"' in detail.get_data(as_text=True)
 
     with patch("app.features.zenodo.services.requests") as requests_mock:
         requests_mock.put.return_value = _resp(405)
