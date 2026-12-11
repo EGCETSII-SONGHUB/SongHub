@@ -221,7 +221,9 @@ def edit_dataset(dataset_id):
 
     zenodo = ZenodoService()
     try:
-        if not dataset.ds_meta_data.dataset_doi:
+        if not dataset.ds_meta_data.dataset_doi or (
+            dataset.has_fakenodo_doi() and not dataset.ds_meta_data.deposition_id
+        ):
             sync_result = zenodo.synchronize_dataset(dataset)
         elif file_replaced and dataset.ds_meta_data.deposition_id:
             sync_result = zenodo.create_new_version(dataset)

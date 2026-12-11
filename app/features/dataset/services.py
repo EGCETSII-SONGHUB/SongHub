@@ -162,12 +162,15 @@ class DataSetService(BaseService):
 
         return tmp_dir, zip_name
 
-    def get_uvlhub_doi(self, dataset: DataSet) -> str:
+    def get_uvlhub_doi(self, dataset: DataSet) -> str | None:
+        doi = dataset.ds_meta_data.dataset_doi
+        if not doi:
+            return None
         origin = (os.getenv("DOMAIN") or "localhost").strip().rstrip("/")
         if not urlsplit(origin).netloc:
             scheme = "https" if os.getenv("FLASK_ENV") == "production" else "http"
             origin = f"{scheme}://{origin}"
-        return f"{origin}/doi/{dataset.ds_meta_data.dataset_doi}"
+        return f"{origin}/doi/{doi}"
 
 
 class AuthorService(BaseService):

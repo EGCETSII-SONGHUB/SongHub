@@ -112,9 +112,10 @@ def test_publish_generates_doi(test_db):
 
     deposition = Deposition.publish_deposition(deposition_id)
 
-    assert deposition["doi"] == "10.9999/fakenodo.1.1"
+    assert 2**51 <= deposition_id < 2**52
+    assert deposition["doi"] == f"10.9999/fakenodo.{deposition_id}.1"
 
-    assert deposition["concept_doi"] == ("10.9999/fakenodo.1")
+    assert deposition["concept_doi"] == f"10.9999/fakenodo.{deposition_id}"
 
     assert deposition["published"] == 1
 
@@ -145,6 +146,24 @@ def test_new_version_generates_new_doi(test_db):
     v2 = Deposition.publish_deposition(v2["id"])
 
     assert v1["doi"] != v2["doi"]
+
+
+def test_new_versions_from_same_record_get_distinct_dois(test_db):
+    deposition_id = Deposition.create_deposition({"title": "Test"})
+    Deposition.publish_deposition(deposition_id)
+    first = Deposition.create_new_version(deposition_id)
+    second = Deposition.create_new_version(deposition_id)
+    assert (first["version"], second["version"]) == (2, 3)
+
+
+def test_new_database_cannot_reuse_the_legacy_id(tmp_path, monkeypatch):
+    datasets = []
+    for filename in ("before.db", "after.db"):
+        monkeypatch.setenv("FAKENODO_DB_PATH", str(tmp_path / filename))
+        init_db()
+        datasets.append(Deposition.create_deposition({"title": filename}))
+    assert datasets[0] != datasets[1]
+    assert all(2**51 <= deposition_id < 2**52 for deposition_id in datasets)
 
 
 def test_new_version_published_keeps_same_concept_doi(test_db):

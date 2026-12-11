@@ -9,7 +9,7 @@ from flask_login import current_user
 from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import DataSet, DOIMapping
 from app.features.dataset.storage import dataset_directory, resolve_writable_dir
 from app.features.zenodo.repositories import ZenodoRepository
 
@@ -221,7 +221,7 @@ class ZenodoService(BaseService):
     def get_fakenodo_deposition(self, dataset: DataSet) -> dict:
         deposition_id = dataset.ds_meta_data.deposition_id
         doi = dataset.ds_meta_data.dataset_doi
-        if os.getenv("ZENODO_API_URL"):
+        if deposition_id and os.getenv("ZENODO_API_URL"):
             try:
                 url = f"{self.ZENODO_API_URL}/{deposition_id}"
                 response = requests.get(url, params=self.params, headers=self.headers, timeout=3)
@@ -312,6 +312,7 @@ class ZenodoService(BaseService):
         so Zenodo remains shared infrastructure rather than a domain service.
         """
 
+        previous_doi = dataset.ds_meta_data.dataset_doi
         deposition = self.create_new_deposition(dataset)
         deposition_id = deposition["id"]
         for file in dataset.files():
@@ -322,6 +323,7 @@ class ZenodoService(BaseService):
         dataset.ds_meta_data.dataset_doi = doi
         from app import db
 
+        self._remember_doi(previous_doi, doi)
         db.session.commit()
         return {"status": "synchronized", "deposition_id": deposition_id, "doi": doi}
 
@@ -338,6 +340,8 @@ class ZenodoService(BaseService):
             headers=self.headers,
             timeout=15,
         )
+        if response.status_code == 404 and dataset.has_fakenodo_doi():
+            return self.synchronize_dataset(dataset)
         if response.status_code not in (200, 201, 202, 405):
             raise Exception(f"Failed to update deposition metadata: {response.status_code}")
 
@@ -362,6 +366,8 @@ class ZenodoService(BaseService):
             headers=self.headers,
             timeout=15,
         )
+        if response.status_code == 404 and dataset.has_fakenodo_doi():
+            return {**self.synchronize_dataset(dataset), "previous_doi": old_doi}
         if response.status_code not in (200, 201, 202):
             details = self._response_error_details(response, fallback_url=newversion_url)
             raise Exception(f"Failed to create new version: {response.status_code} ({details})")
@@ -392,13 +398,8 @@ class ZenodoService(BaseService):
             dataset.ds_meta_data.dataset_doi = new_doi
 
         from app import db
-        from app.features.dataset.models import DOIMapping
 
-        if old_doi and new_doi and old_doi != new_doi:
-            existing_mapping = DOIMapping.query.filter_by(dataset_doi_old=old_doi, dataset_doi_new=new_doi).first()
-            if existing_mapping is None:
-                db.session.add(DOIMapping(dataset_doi_old=old_doi, dataset_doi_new=new_doi))
-
+        self._remember_doi(old_doi, new_doi)
         db.session.commit()
         return {
             "status": "synchronized",
@@ -406,6 +407,16 @@ class ZenodoService(BaseService):
             "doi": dataset.ds_meta_data.dataset_doi,
             "previous_doi": old_doi,
         }
+
+    @staticmethod
+    def _remember_doi(previous_doi: str | None, doi: str | None) -> None:
+        if not previous_doi or not doi or previous_doi == doi:
+            return
+
+        from app import db
+
+        if not DOIMapping.query.filter_by(dataset_doi_old=previous_doi).update({"dataset_doi_new": doi}):
+            db.session.add(DOIMapping(dataset_doi_old=previous_doi, dataset_doi_new=doi))
 
     def publish_deposition(self, deposition_id: int) -> dict:
         """

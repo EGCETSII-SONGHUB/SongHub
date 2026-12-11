@@ -54,12 +54,17 @@ class DSMetrics(db.Model):
 
 class DSMetaData(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    deposition_id = db.Column(db.Integer)
+    deposition_id = db.Column(db.BigInteger)
     title = db.Column(db.String(120), nullable=False)
     description = db.Column(db.Text, nullable=False)
     publication_type = db.Column(SQLAlchemyEnum(PublicationType), nullable=False)
     publication_doi = db.Column(db.String(120))
     dataset_doi = db.Column(db.String(120))
+    fakenodo_doi = db.Column(
+        db.String(120),
+        db.Computed("CASE WHEN LOWER(dataset_doi) LIKE '10.9999/fakenodo.%' THEN LOWER(dataset_doi) END"),
+        unique=True,
+    )
     tags = db.Column(db.String(120))
     ds_metrics_id = db.Column(db.Integer, db.ForeignKey("ds_metrics.id"))
     ds_metrics = db.relationship("DSMetrics", uselist=False, backref="ds_meta_data", cascade="all, delete")
@@ -118,9 +123,9 @@ class BaseDataset(db.Model):
     def get_zenodo_url(self):
         return BaseDataset._resolve_zenodo_url(self, live_segment="record", env_aware_default=False)
 
-    def has_fakenodo_deposition(self) -> bool:
+    def has_fakenodo_doi(self) -> bool:
         doi = self.ds_meta_data.dataset_doi or ""
-        return bool(self.ds_meta_data.deposition_id and doi.partition("/")[2].startswith("fakenodo."))
+        return doi.partition("/")[2].startswith("fakenodo.")
 
     def get_zenodo_record_url(self):
         return BaseDataset._resolve_zenodo_url(self, live_segment="records", env_aware_default=True)

@@ -155,17 +155,11 @@ def download_dataset(dataset_id):
 
 @dataset_bp.route("/doi/<path:doi>/", methods=["GET"])
 def subdomain_index(doi):
-
-    # Check if the DOI is an old DOI
-    new_doi = doi_mapping_service.get_new_doi(doi)
-    if new_doi:
-        # Redirect to the same path with the new DOI
-        return redirect(url_for("dataset.subdomain_index", doi=new_doi), code=302)
-
-    # Try to search the dataset by the provided DOI (which should already be the new one)
     ds_meta_data = dsmetadata_service.filter_by_doi(doi)
-
     if not ds_meta_data:
+        new_doi = doi_mapping_service.get_new_doi(doi)
+        if new_doi:
+            return redirect(url_for("dataset.subdomain_index", doi=new_doi), code=302)
         abort(404)
 
     # Get dataset
@@ -182,7 +176,7 @@ def subdomain_index(doi):
 @dataset_bp.get("/dataset/<int:dataset_id>/deposition")
 def fakenodo_deposition(dataset_id):
     dataset = dataset_service.get_or_404(dataset_id)
-    if not dataset.has_fakenodo_deposition():
+    if not dataset.has_fakenodo_doi():
         abort(404)
 
     from app.features.zenodo.services import ZenodoService

@@ -1,6 +1,9 @@
-from typing import Any
-from fakenodo.database import get_connection
 import json
+import secrets
+from contextlib import closing
+from typing import Any
+
+from fakenodo.database import get_connection
 
 
 def init_db() -> None:
@@ -64,32 +67,26 @@ class Deposition:
         return Deposition.row_to_dict(row) if row else None
 
     @staticmethod
+    def _insert(conn, concept_doi, version, metadata, files) -> int:
+        # Keep new IDs separate from the legacy sequence and exact in JSON.
+        while True:
+            deposition_id = (1 << 51) | secrets.randbits(51)
+            row = conn.execute(
+                """
+                INSERT INTO depositions (id, concept_doi, version, metadata, files)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO NOTHING
+                RETURNING id
+                """,
+                (deposition_id, concept_doi, version, metadata, files),
+            ).fetchone()
+            if row:
+                return row["id"]
+
+    @staticmethod
     def create_deposition(metadata, *args, **kwargs):
-        conn = get_connection()
-
-        cursor = conn.execute(
-            """
-            INSERT INTO depositions
-            (
-                concept_doi,
-                doi,
-                version,
-                published,
-                metadata,
-                files
-            )
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (None, None, 1, 0, json.dumps(metadata), json.dumps([])),
-        )
-
-        conn.commit()
-
-        deposition_id = cursor.lastrowid
-
-        conn.close()
-
-        return deposition_id
+        with closing(get_connection()) as conn, conn:
+            return Deposition._insert(conn, None, 1, json.dumps(metadata), json.dumps([]))
 
     @staticmethod
     def update_metadata(id: int, metadata: dict) -> dict | None:
@@ -190,41 +187,15 @@ class Deposition:
 
     @staticmethod
     def create_new_version(id: int, *args, **kwargs) -> dict | None:
-
-        deposition = Deposition.find_depositon_by_id(id)
-
-        if deposition is None:
-            return None
-
-        conn = get_connection()
-
-        cursor = conn.execute(
-            """
-            INSERT INTO depositions
-            (
-                concept_doi,
-                doi,
-                version,
-                published,
-                metadata,
-                files
-            )
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                deposition["concept_doi"],
-                None,
-                deposition["version"] + 1,
-                0,
-                json.dumps(deposition["metadata"]),
-                json.dumps(deposition["files"]),
-            ),
-        )
-
-        conn.commit()
-
-        new_id = cursor.lastrowid
-
-        conn.close()
-
+        with closing(get_connection()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            deposition = conn.execute("SELECT * FROM depositions WHERE id = ?", (id,)).fetchone()
+            if deposition is None:
+                return None
+            concept_doi = deposition["concept_doi"] or Deposition.generate_concept_doi(id)
+            max_version = conn.execute(
+                "SELECT COALESCE(MAX(version), ?) FROM depositions WHERE concept_doi = ?",
+                (deposition["version"], concept_doi),
+            ).fetchone()[0]
+            new_id = Deposition._insert(conn, concept_doi, max_version + 1, deposition["metadata"], deposition["files"])
         return Deposition.find_depositon_by_id(new_id)

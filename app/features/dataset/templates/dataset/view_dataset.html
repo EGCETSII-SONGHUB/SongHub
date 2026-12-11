@@ -117,14 +117,14 @@
                 {% endif %}
 
                 {% set zenodo_record_url = dataset.get_zenodo_record_url() %}
-                {% set has_fakenodo_deposition = dataset.has_fakenodo_deposition() %}
-                {% if has_fakenodo_deposition or zenodo_record_url %}
+                {% set has_fakenodo_doi = dataset.has_fakenodo_doi() %}
+                {% if has_fakenodo_doi or zenodo_record_url %}
                 <div class="row mb-2">
                     <div class="col-md-3 col-12">
-                        <span class="sh-meta-label">{{ "FakeNodo record" if has_fakenodo_deposition else "Zenodo record" }}</span>
+                        <span class="sh-meta-label">{{ "FakeNodo record" if has_fakenodo_doi else "Zenodo record" }}</span>
                     </div>
                     <div class="col-md-9 col-12">
-                        {% if has_fakenodo_deposition %}
+                        {% if has_fakenodo_doi %}
                         <a href="{{ url_for('dataset.fakenodo_deposition', dataset_id=dataset.id) }}" target="_blank">View deposition</a>
                         {% else %}
                         <a href="{{ zenodo_record_url }}" target="_blank">{{ zenodo_record_url }}</a>

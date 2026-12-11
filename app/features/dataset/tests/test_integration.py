@@ -289,6 +289,7 @@ def test_doi_page_links_to_fakenodo_deposition_with_local_fallback(test_client, 
     with test_client.application.app_context():
         dataset = _make_dataset(user_id, title="Fakenodo dataset", doi="10.5281/fakenodo.7")
         _attach_file(dataset, name="model.uvl")
+        metadata_id = dataset.ds_meta_data_id
         deposition_url = f"/dataset/{dataset.id}/deposition"
 
     response = test_client.get("/doi/10.5281/fakenodo.7/")
@@ -315,6 +316,15 @@ def test_doi_page_links_to_fakenodo_deposition_with_local_fallback(test_client, 
 
         get.return_value.json.return_value = {"id": 7, "doi": "10.9999/fakenodo.7.1"}
         assert test_client.get(deposition_url).get_json()["source"] == "SongHub"
+
+        with test_client.application.app_context():
+            DSMetaDataRepository().update(metadata_id, deposition_id=None)
+        get.reset_mock()
+        detached_record = test_client.get(deposition_url)
+        assert detached_record.status_code == 200
+        assert detached_record.get_json()["id"] is None
+        assert detached_record.get_json()["source"] == "SongHub"
+        get.assert_not_called()
 
 
 def test_manual_synchronize_endpoint_publishes_unsynchronized_uvl_dataset(test_client, tmp_path, monkeypatch):
