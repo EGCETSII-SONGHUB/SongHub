@@ -1,4 +1,4 @@
-from flask import flash, redirect, render_template, request, url_for
+from flask import flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from splent_framework.utils.form_helpers import form_error
 
@@ -6,9 +6,11 @@ from app.features.auth import auth_bp
 from app.features.auth.forms import LoginForm, ResendVerificationForm, SignupForm
 from app.features.auth.services import AuthenticationService
 from app.features.profile.services import UserProfileService
+from app.features.twofactor.services import LOGIN_SESSION_KEY, TwoFactorService
 
 authentication_service = AuthenticationService()
 user_profile_service = UserProfileService()
+two_factor_service = TwoFactorService()
 
 
 @auth_bp.route("/signup/", methods=["GET", "POST"])
@@ -62,9 +64,14 @@ def login():
 
     form = LoginForm()
     if request.method == "POST" and form.validate_on_submit():
-        if authentication_service.login(form.email.data, form.password.data):
-            return redirect(url_for("public.index"))
-        return form_error("auth/login_form.html", form, {"credentials": ["Invalid credentials"]})
+        user = authentication_service.authenticate(form.email.data, form.password.data)
+        if user is None:
+            return form_error("auth/login_form.html", form, {"credentials": ["Invalid credentials"]})
+        if two_factor_service.is_enabled(user):
+            session[LOGIN_SESSION_KEY] = {"user_id": user.id, "remember": bool(form.remember_me.data)}
+            return redirect(url_for("twofactor.verify_login"))
+        login_user(user, remember=bool(form.remember_me.data))
+        return redirect(url_for("public.index"))
 
     return render_template("auth/login_form.html", form=form)
 

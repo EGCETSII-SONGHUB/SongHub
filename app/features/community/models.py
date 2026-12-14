@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from flask import url_for
 
 from app import db
+from app.features.auth.models import Role
 from app.features.dataset.models import BaseDataset  # noqa: F401
 
 community_curators = db.Table(
@@ -51,6 +52,13 @@ class Community(db.Model):
             return False
         user_id = getattr(user, "id", None)
         return user_id is not None and any(curator.id == user_id for curator in self.curators)
+
+    def can_review_requests(self, user) -> bool:
+        """True for this community's curators and for global curators or admins (``User.role``)."""
+        if self.is_curator(user):
+            return True
+        has_role = getattr(user, "has_role", None)
+        return bool(has_role and getattr(user, "is_authenticated", True) and has_role(Role.CURATOR))
 
     def get_logo_url(self) -> str | None:
         """Resolve the display URL for the community logo, or None if unset."""

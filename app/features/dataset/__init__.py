@@ -19,7 +19,12 @@ def init_feature(app: Flask) -> None:
 
     @app.before_request
     def require_verified_email_for_uploads():
-        is_upload = request.path in {"/dataset/upload", "/dataset/file/upload"}
+        is_upload = request.path in {
+            "/dataset/upload",
+            "/dataset/file/upload",
+            "/dataset/import/zip",
+            "/dataset/import/github",
+        }
         is_dataset_api_write = request.path.startswith("/api/v1/datasets") and request.method in {
             "POST",
             "PUT",

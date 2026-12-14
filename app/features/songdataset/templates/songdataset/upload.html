@@ -137,6 +137,33 @@
                 </div>
             </div>
         </div>
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="card-title mb-0">Import from ZIP or GitHub</h5>
+            </div>
+            <div class="card-body">
+                <div id="song-zip-import">
+                    <p class="text-muted small mb-2">Upload a <code>.zip</code> file that contains exactly one song CSV.</p>
+                    <div class="input-group">
+                        <input type="file" class="form-control" id="song_zip_input" accept=".zip,application/zip">
+                        <button type="button" class="btn btn-outline-primary" id="song-zip-import-btn">Import ZIP</button>
+                    </div>
+                </div>
+
+                <hr>
+
+                <div id="song-github-import">
+                    <p class="text-muted small mb-2">Paste the URL of a public <code>.csv</code> file on GitHub.</p>
+                    <div class="input-group">
+                        <input type="url" class="form-control" id="song_github_url"
+                               placeholder="https://github.com/owner/repo/blob/main/songs.csv">
+                        <button type="button" class="btn btn-outline-primary" id="song-github-import-btn">Import from GitHub</button>
+                    </div>
+                </div>
+
+                <div class="alert alert-danger mt-3" id="song-import-alerts" style="display: none" role="alert"></div>
+            </div>
+        </div>
     </div>
 </div>
 {% endblock %}

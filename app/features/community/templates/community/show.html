@@ -16,11 +16,13 @@
                     My requests
                 </a>
             {% endif %}
-            {% if is_curator %}
+            {% if can_review_requests %}
                 <a href="{{ url_for('community.pending_requests', community_id=community.id) }}" class="btn btn-outline-primary btn-sm">
                     <i data-feather="inbox" class="center-button-icon"></i>
                     Pending requests
                 </a>
+            {% endif %}
+            {% if is_curator %}
                 <a href="{{ url_for('community.edit_community', community_id=community.id) }}" class="btn btn-primary btn-sm">
                     <i data-feather="edit" class="center-button-icon"></i>
                     Edit community

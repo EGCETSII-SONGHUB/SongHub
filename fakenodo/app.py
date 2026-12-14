@@ -6,7 +6,6 @@ from fakenodo.service import DepositionService
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
-app.url_map.strict_slashes = False
 
 init_db()
 

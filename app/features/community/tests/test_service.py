@@ -429,3 +429,28 @@ def test_list_pending_and_user_requests(test_app, clean_database):
             req1.id: CommunityDatasetRequest.STATUS_ACCEPTED,
             req2.id: CommunityDatasetRequest.STATUS_PENDING,
         }
+
+
+def test_global_curator_and_admin_can_review_requests_of_any_community(test_app, clean_database):
+    with test_app.app_context():
+        community_curator = _make_user("comm-curator@example.com")
+        owner = _make_user("owner@example.com")
+        global_curator = _make_user("global-curator@example.com")
+        admin = _make_user("admin@example.com")
+        global_curator.role = "curator"
+        admin.role = "admin"
+        UserRepository().session.commit()
+        service = CommunityService()
+        community = _make_community(test_app, service, community_curator, "Open Hub")
+        first = service.propose_dataset(community, _make_dataset(owner, "First").id, user=owner)
+        second = service.propose_dataset(community, _make_dataset(owner, "Second").id, user=owner)
+
+        assert not community.is_curator(global_curator)
+        assert len(service.list_pending_requests(community, global_curator)) == 2
+
+        service.accept_request(first, global_curator)
+        service.reject_request(second, admin)
+
+        assert first.status == CommunityDatasetRequest.STATUS_ACCEPTED
+        assert second.status == CommunityDatasetRequest.STATUS_REJECTED
+        assert [d.id for d in community.datasets] == [first.dataset_id]

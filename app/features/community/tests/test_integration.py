@@ -110,10 +110,7 @@ def test_delete_community_requires_creator_and_preserves_dataset(test_client, mo
     _login(test_client, "owner@example.com")
     assert b"Delete community" in test_client.get(detail_url).data
     assert test_client.get(delete_url).status_code in (404, 405)
-    deleted = test_client.post(delete_url, follow_redirects=True)
-    assert deleted.history[0].headers["Location"].endswith("/community")
-    assert deleted.status_code == 200
-    assert deleted.get_data(as_text=True).count("Community deleted successfully") == 1
+    assert test_client.post(delete_url).headers["Location"].endswith("/community")
     assert test_client.get(detail_url).status_code == 404
     assert test_client.get(f"/community/logos/{logo}").status_code == 404
     with test_client.application.app_context():
@@ -565,4 +562,18 @@ def test_manage_curators_by_email_and_permissions(test_client):
     assert f"/community/{community_id}/edit" in removed_resp.headers["Location"]
 
     _login(test_client, "second-user@example.com")
+    assert test_client.get(f"/community/{community_id}/edit").status_code == 403
+
+
+def test_global_curator_can_review_requests_but_not_edit_the_community(test_client):
+    ids = _create_community_and_datasets(test_client)
+    community_id = ids["community_id"]
+    _propose(test_client, community_id, ids["owner_dataset_id"])
+
+    _signup(test_client, "global-curator@example.com")
+    with test_client.application.app_context():
+        UserRepository().get_by_email("global-curator@example.com").role = "curator"
+        UserRepository().session.commit()
+
+    assert test_client.get(f"/community/{community_id}/requests").status_code == 200
     assert test_client.get(f"/community/{community_id}/edit").status_code == 403

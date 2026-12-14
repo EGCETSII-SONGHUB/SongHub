@@ -137,6 +137,7 @@ nav.navbar.navbar-bg {
     border-bottom: 1px solid var(--sh-border);
     box-shadow: none;
     padding: 0.65rem 1.5rem;
+    z-index: 1030;
 }
 
 .sh-search-wrapper {

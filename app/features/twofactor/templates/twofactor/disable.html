@@ -1,0 +1,28 @@
+{% extends "base_template.html" %}
+
+{% block title %}Disable two-factor authentication{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Disable two-factor authentication</h1>
+    <a href="{{ url_for('profile.edit_profile') }}" class="btn btn-outline-secondary btn-sm">Back to profile</a>
+</div>
+
+<div class="card col-12 col-lg-7">
+    <div class="card-body">
+        <p>Enter the current 6-digit code from your authenticator app to turn off two-factor authentication.</p>
+        <form method="POST" action="{{ url_for('twofactor.disable') }}" novalidate>
+            {{ form.hidden_tag() }}
+            <div class="mb-3">
+                {{ form.code.label(class="form-label") }}
+                {{ form.code(class="form-control", inputmode="numeric", autocomplete="one-time-code", maxlength="7",
+                placeholder="123456") }}
+                {% for error in form.code.errors %}
+                <span style="color: red;">{{ error }}</span><br>
+                {% endfor %}
+            </div>
+            <button type="submit" class="btn btn-danger">Disable 2FA</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
